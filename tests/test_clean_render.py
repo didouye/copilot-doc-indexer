@@ -67,3 +67,19 @@ def test_render_docx_url_source(tmp_path):
     texts = [p.text for p in docx.Document(out).paragraphs]
     assert "Emplacement : https://ex.com/a" in texts
     assert any(t.startswith("Type : Communiqué · Indexé le : ") for t in texts)
+
+
+def test_long_title_does_not_break_core_properties(tmp_path):
+    import docx
+    from indexer.models import Provenance
+    from indexer.render import render_docx
+    long = "BewellConnect lance au CES " + "x" * 300
+    prov = Provenance(title=long, filename=long, location="https://www.actusnews.com/fr/1",
+                      doc_type="Communiqué", client="KLEA-HOLDING")
+    out = tmp_path / "o.docx"
+    render_docx("# T\n\n" + "Texte suffisamment long. " * 5, prov, out)
+    d = docx.Document(out)
+    cp = d.core_properties
+    assert len(cp.title) <= 255 and len(cp.comments) <= 255 and len(cp.subject) <= 255
+    texts = [p.text for p in d.paragraphs]
+    assert any(t.startswith("Source : communiqué « BewellConnect") for t in texts)

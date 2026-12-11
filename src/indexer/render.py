@@ -17,6 +17,12 @@ _INLINE = re.compile(r"(\*\*|__|`)")
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
 
+def _clip(v: str | None, n: int = 255) -> str:
+    """Word core properties are limited to 255 characters."""
+    v = v or ""
+    return v if len(v) <= n else v[: n - 1] + "…"
+
+
 def provenance_lines(p: Provenance) -> list[str]:
     meta = [f"Type : {p.doc_type}"]
     if p.modified:
@@ -25,7 +31,7 @@ def provenance_lines(p: Provenance) -> list[str]:
         meta.append(f"Client : {p.client}")
     meta.append(f"Indexé le : {p.indexed_at:%Y-%m-%d}")
     return [
-        f"Source : fichier « {p.filename} »",
+        f"Source : communiqué « {p.title} »" if p.doc_type == "Communiqué" else f"Source : fichier « {p.filename} »",
         f"Emplacement : {p.location}",
         " · ".join(meta),
     ]
@@ -100,9 +106,9 @@ def render_docx(markdown: str, prov: Provenance, out: Path) -> None:
     flush_para()
 
     cp = d.core_properties
-    cp.title = prov.title
-    cp.subject = prov.location
-    cp.comments = "\n".join(provenance_lines(prov))
-    cp.keywords = ", ".join(x for x in (prov.client, prov.doc_type) if x)
+    cp.title = _clip(prov.title)
+    cp.subject = _clip(prov.location)
+    cp.comments = _clip("\n".join(provenance_lines(prov)))
+    cp.keywords = _clip(", ".join(x for x in (prov.client, prov.doc_type) if x))
     out.parent.mkdir(parents=True, exist_ok=True)
     d.save(out)
