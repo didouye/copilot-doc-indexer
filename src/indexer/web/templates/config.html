@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Configuration{% endblock %}
+{% block content %}
+<h1>Configuration</h1>
+<p class="subtitle">Tous les réglages sont appliqués sans redémarrage.</p>
+{% if saved %}<div class="alert ok">Configuration enregistrée. Les sources seront rescannées au prochain cycle.</div>{% endif %}
+{% if password_changed %}<div class="alert ok">Mot de passe modifié.</div>{% endif %}
+{% if errors %}<div class="alert err"><b>La configuration n'a pas été enregistrée :</b><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if test_result %}<div class="alert {{ 'ok' if test_ok else 'err' }}">{{ test_result }}</div>{% endif %}
+
+<form method="post" action="/config">
+<div class="card" id="perimetre">
+  <h2>1. Périmètre d'indexation</h2>
+  <p class="help">Pour les sources en mode « liste blanche » , seuls les sous-dossiers
+    dont le nom figure ici sont indexés. La comparaison ignore majuscules et accents. Une liste vide n'indexe rien.</p>
+  <div class="grid k3">
+    <div><label>Noms de dossiers autorisés <span class="hint">un par ligne</span></label>
+      <textarea name="allowed_folder_names" rows="8">{{ settings.allowed_folder_names|join('\n') }}</textarea></div>
+    <div><label>Extensions indexées <span class="hint">une par ligne</span></label>
+      <textarea name="extensions" rows="8">{{ settings.extensions|join('\n') }}</textarea>
+      <p class="muted" style="font-size:12px">Les fichiers audio, vidéo et images ne sont jamais traités.</p></div>
+    <div><label>Exclusions <span class="hint">motifs, un par ligne</span></label>
+      <textarea name="excludes" rows="8">{{ settings.excludes|join('\n') }}</textarea></div>
+  </div>
+</div>
+
+<div class="card" id="traitement">
+  <h2>2. Traitement</h2>
+  <div class="grid k3">
+    <div><label>Espace temporaire maximum <span class="hint">en Go, minimum 1</span></label>
+      <input type="number" name="temp_quota_gb" min="1" step="1" value="{{ settings.temp_quota_gb }}" required></div>
+    <div><label>Délai maximum par document <span class="hint">secondes</span></label>
+      <input type="number" name="extract_timeout_s" min="10" step="10" value="{{ settings.extract_timeout_s|int }}"></div>
+    <div><label>Texte minimum <span class="hint">caractères</span></label>
+      <input type="number" name="min_chars" min="0" value="{{ settings.min_chars }}"></div>
+  </div>
+  <h2 style="margin-top:20px">Moteur Docling (PDF uniquement)</h2>
+  <p class="help">Par défaut, tous les fichiers sont traités par MarkItDown (léger, environ 250 Mo de RAM). Docling donne un bien meilleur
+    résultat sur les PDF (tableaux, titres, mise en page) mais nécessite 2 à 3,5 Go de RAM par document. Il n'est utilisé que si la
+    mémoire disponible dépasse le seuil ci-dessous ; sinon MarkItDown prend le relais.</p>
+  <div class="alert info">Mémoire du NAS : {{ ram_free|size }} disponibles sur {{ ram_total|size }}.
+    {% if not docling_ok %} Docling n'est pas installé dans cette image.{% else %} Modèles Docling : {{ models_size|size if models_size else 'non téléchargés' }}.{% endif %}</div>
+  <label class="check"><input type="checkbox" name="docling_enabled" {{ 'checked' if settings.docling_enabled }}> Activer Docling pour les PDF</label>
+  <div class="grid k3">
+    <div><label>RAM disponible minimum <span class="hint">Go</span></label>
+      <input type="number" name="docling_min_free_ram_gb" min="0" step="0.5" value="{{ settings.docling_min_free_ram_gb }}"></div>
+    <div><label>Threads de calcul</label>
+      <input type="number" name="docling_threads" min="1" max="16" value="{{ settings.docling_threads }}"></div>
+  </div>
+</div>
+
+<div class="card" id="planification">
+  <h2>3. Planification</h2>
+  <div class="grid k3">
+    <div><label>Début de la plage de nuit</label><input type="time" name="night_start" value="{{ settings.night_start }}"></div>
+    <div><label>Fin de la plage de nuit</label><input type="time" name="night_end" value="{{ settings.night_end }}"></div>
+    <div><label>Fuseau horaire</label><input type="text" name="timezone" value="{{ settings.timezone }}"></div>
+    <div><label>Rescan des sources <span class="hint">minutes</span></label>
+      <input type="number" name="rescan_minutes" min="1" value="{{ settings.rescan_minutes }}"></div>
+    <div><label>Taille d'un lot benchmark <span class="hint">Mo</span></label>
+      <input type="number" name="benchmark_batch_mb" min="1" value="{{ settings.benchmark_batch_mb }}"></div>
+  </div>
+</div>
+
+<div class="card" id="destination">
+  <h2>4. Destination</h2>
+  <p class="help">Chaque document est publié au format Word (.docx), avec en tête son emplacement d'origine, pour que Copilot puisse citer ses sources.</p>
+  <label class="check"><input type="radio" name="destination" value="local" {{ 'checked' if settings.destination == 'local' }}> Dossier local du conteneur (<code>/data/output</code>), pour les tests</label>
+  <label class="check"><input type="radio" name="destination" value="sharepoint" {{ 'checked' if settings.destination == 'sharepoint' }}> SharePoint (Microsoft 365)</label>
+  <div class="grid k2">
+    <div><label>ID du locataire (tenant) Entra</label><input type="text" name="sp_tenant_id" value="{{ settings.sp_tenant_id }}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
+    <div><label>ID de l'application (client id)</label><input type="text" name="sp_client_id" value="{{ settings.sp_client_id }}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
+    <div><label>Secret de l'application <span class="hint">{{ 'enregistré · laisser vide pour conserver' if settings.sp_client_secret_enc else 'non renseigné' }}</span></label>
+      <input type="password" name="sp_client_secret" value="" autocomplete="new-password"></div>
+    <div><label>URL du site SharePoint</label><input type="url" name="sp_site_url" value="{{ settings.sp_site_url }}" placeholder="https://contoso.sharepoint.com/sites/Copilot"></div>
+    <div><label>Bibliothèque de documents</label><input type="text" name="sp_library" value="{{ settings.sp_library }}"></div>
+    <div><label>Dossier racine dans la bibliothèque</label><input type="text" name="sp_folder" value="{{ settings.sp_folder }}"></div>
+  </div>
+</div>
+
+<div class="sticky-save actions"><button class="btn">Enregistrer la configuration</button>
+  <button class="btn secondary" formaction="/config/test-destination" formnovalidate>Tester la destination enregistrée</button>
+  {% if docling_ok %}<button class="btn secondary" formaction="/config/docling-models" formnovalidate {{ 'disabled' if models_job.running }}>Télécharger les modèles Docling</button>
+  <span class="muted">{{ models_job.message }}</span>{% endif %}
+</div>
+</form>
+
+<div class="card" id="securite">
+  <h2>5. Mot de passe administrateur</h2>
+  <form method="post" action="/password">
+    <div class="grid k3">
+      <div><label>Mot de passe actuel</label><input type="password" name="current" required autocomplete="current-password"></div>
+      <div><label>Nouveau mot de passe <span class="hint">8 caractères minimum</span></label><input type="password" name="password" required minlength="8" autocomplete="new-password"></div>
+      <div><label>Confirmation</label><input type="password" name="confirm" required minlength="8" autocomplete="new-password"></div>
+    </div>
+    <div class="actions"><button class="btn secondary">Changer le mot de passe</button></div>
+  </form>
+</div>
+{% endblock %}

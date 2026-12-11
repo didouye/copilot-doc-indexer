@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Aperçu · {{ src.name }}{% endblock %}
+{% block content %}
+<p><a href="/sources">← Sources</a></p>
+<h1>Aperçu de « {{ src.name }} »</h1>
+<p class="subtitle">Ce qui serait indexé avec la configuration actuelle. Rien n'est publié depuis cette page.</p>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% if src.kind == 'actusnews' and not error %}<div class="alert info">Années d'historique accessibles : {{ years|join(', ') if years else 'aucune' }}.
+  Aperçu tiré des dernières publications de l'historique (la synchronisation n'est pas modifiée).</div>{% endif %}
+<div class="alert info"><b>{{ total }}</b> {{ 'fichier(s)' if src.kind == 'nas' else 'communiqué(s)' }} · {{ total_bytes|size }}
+  {% if total > items|length %} — affichage des {{ items|length }} premiers{% endif %}</div>
+<table>
+  <tr><th>{{ 'Chemin' if src.kind == 'nas' else 'Titre' }}</th><th>Client</th><th>Taille</th><th>Emplacement cité</th></tr>
+  {% for it in items %}
+  <tr><td class="path">{{ it.key if src.kind == 'nas' else it.title }}</td><td>{{ it.client or '—' }}</td><td>{{ it.size|size }}</td><td class="path">{{ it.location }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Aucun document ne correspond aux règles.</td></tr>{% endfor %}
+</table>
+{% if sample %}
+<details class="card" open><summary><b>Exemple brut de publication (JSON)</b> <span class="hint">pour vérifier les noms de champs</span></summary>
+<pre style="max-height:420px;overflow:auto;font-size:12px">{{ sample }}</pre></details>
+{% endif %}
+<div class="actions"><a class="btn secondary" href="/sources/{{ src.id }}">Modifier la source</a></div>
+{% endblock %}

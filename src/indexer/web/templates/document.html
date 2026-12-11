@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block content %}
+<p><a href="/documents">← Documents</a></p>
+<h1>{{ d.title }}</h1>
+<p class="subtitle"><span class="badge {{ d.status }}">{{ STATUS_LABELS[d.status] }}</span></p>
+{% if d.error %}<div class="alert {{ 'err' if d.status == 'error' else 'warn' }}"><b>Explication :</b> {{ d.error }}</div>{% endif %}
+<div class="card">
+  <dl class="kv">
+    <dt>Emplacement d'origine</dt><dd class="path">{{ d.location }}</dd>
+    <dt>Source</dt><dd>{{ source.name if source else '—' }}</dd>
+    <dt>Type</dt><dd>{{ d.doc_type }}</dd>
+    <dt>Client</dt><dd>{{ d.client or '—' }}</dd>
+    <dt>Taille</dt><dd>{{ d.size|size }}</dd>
+    <dt>Moteur d'extraction</dt><dd>{{ d.engine or '—' }}</dd>
+    <dt>Texte produit</dt><dd>{{ '{:,}'.format(d.chars).replace(',', ' ') ~ ' caractères' if d.chars else '—' }}</dd>
+    <dt>Durée</dt><dd>{{ d.duration_s ~ ' s' if d.duration_s else '—' }}</dd>
+    <dt>Publié sous</dt><dd class="path">{{ d.out_relpath or '—' }}</dd>
+    <dt>Dernière mise à jour</dt><dd>{{ d.updated_at|ts }}</dd>
+  </dl>
+  <form method="post" action="/documents/{{ d.id }}/retry" class="actions"><button class="btn secondary">Retraiter ce document</button></form>
+</div>
+{% if events %}
+<div class="card"><h2>Événements</h2>
+<table>{% for e in events %}<tr><td style="width:160px">{{ e.ts|ts }}</td><td>{{ e.message }}</td></tr>{% endfor %}</table></div>
+{% endif %}
+{% endblock %}

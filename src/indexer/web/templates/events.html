@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Journal{% endblock %}
+{% block content %}
+<h1>Journal</h1>
+<p class="subtitle">Les 500 derniers événements (scans, erreurs, changements de configuration).</p>
+<div class="tabs">
+  <a href="/events" class="{{ 'on' if not level }}">Tous</a>
+  <a href="/events?level=error" class="{{ 'on' if level == 'error' }}">Erreurs</a>
+  <a href="/events?level=info" class="{{ 'on' if level == 'info' }}">Informations</a>
+</div>
+<table>
+  <tr><th style="width:160px">Date</th><th style="width:90px">Niveau</th><th>Message</th></tr>
+  {% for e in events %}
+  <tr><td>{{ e.ts|ts }}</td><td><span class="badge {{ e.level }}">{{ e.level }}</span></td>
+    <td>{{ e.message }}{% if e.document_id %} · <a href="/documents/{{ e.document_id }}">document</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">Aucun événement.</td></tr>{% endfor %}
+</table>
+{% endblock %}

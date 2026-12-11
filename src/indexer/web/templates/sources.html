@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Sources{% endblock %}
+{% block content %}
+<h1>Sources</h1>
+<p class="subtitle">Dossiers du NAS et flux web à indexer.</p>
+<div class="actions" style="margin:0 0 16px">
+  <a class="btn" href="/sources/new?kind=nas">+ Dossier du NAS</a>
+  <a class="btn secondary" href="/sources/new?kind=actusnews">+ Actusnews</a>
+  <a class="btn secondary" href="/sources/new?kind=feed">+ Autre flux web</a>
+</div>
+<table>
+  <tr><th>Nom</th><th>Type</th><th>Emplacement</th><th>Règle</th><th>Documents</th><th>État</th><th></th></tr>
+  {% for s in sources %}
+  {% set c = counts.get(s.id, {}) %}
+  <tr>
+    <td><b>{{ s.name }}</b></td>
+    <td>{{ {'nas': 'NAS', 'actusnews': 'Actusnews'}.get(s.kind, 'Flux web') }}</td>
+    <td class="path">{{ s.config.mount_path if s.kind == 'nas' else (s.config.base_url if s.kind == 'actusnews' else s.config.url) }}</td>
+    <td>{% if s.kind == 'nas' %}{% if s.config.policy == 'whitelist' %}Liste blanche, niveau {{ s.config.depth }}
+        {% if s.config.allowed_names %}<div class="muted">{{ s.config.allowed_names|join(', ') }}</div>{% else %}<div class="muted">liste globale</div>{% endif %}
+        {% else %}Tout le dossier{% endif %}{% elif s.kind == 'actusnews' %}Synchronisation{% if s.config.lang %} ({{ s.config.lang }}){% endif %}{% if s.config.history_from_year %}<div class="muted">historique depuis {{ s.config.history_from_year }}</div>{% endif %}{% if s.config.index_files %}<div class="muted">+ PDF joints</div>{% endif %}{% else %}{{ s.config.format|upper }}{% endif %}</td>
+    <td>{{ c.done or 0 }} publiés · {{ c.pending or 0 }} à traiter{% if c.errors %} · <span style="color:var(--err)">{{ c.errors }} erreurs</span>{% endif %}</td>
+    <td><span class="badge {{ 'done' if s.enabled else 'skipped' }}">{{ 'Active' if s.enabled else 'Désactivée' }}</span></td>
+    <td style="white-space:nowrap"><a href="/sources/{{ s.id }}/preview">Aperçu</a> · <a href="/sources/{{ s.id }}">Modifier</a></td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">Aucune source. Commencez par ajouter un dossier du NAS.</td></tr>{% endfor %}
+</table>
+{% endblock %}

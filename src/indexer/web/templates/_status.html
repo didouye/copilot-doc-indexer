@@ -1,0 +1,30 @@
+{% set total = counts.values()|sum - counts.deleted %}
+{% set processed = counts.done + counts.error + counts.skipped + counts.empty %}
+<div class="grid k4" style="margin-bottom:20px">
+  <div class="kpi"><div class="l">Mode</div><div class="v">{{ MODES[settings.mode] }}</div>
+    {% if state.current %}<div class="muted">En cours : {{ state.current.title }}</div>
+    {% else %}<div class="muted">Aucun document en cours</div>{% endif %}</div>
+  <div class="kpi"><div class="l">Progression</div><div class="v">{{ processed }} / {{ total }}</div>
+    <div class="bar"><span style="width: {{ (100 * processed / total) if total else 0 }}%"></span></div>
+    <div class="muted">{{ pending_bytes|size }} restant à traiter</div></div>
+  <div class="kpi"><div class="l">Mémoire disponible</div><div class="v">{{ ram_free|size }}</div>
+    <div class="muted">sur {{ ram_total|size }} · Docling {{ 'activé' if settings.docling_enabled else 'désactivé' }}</div></div>
+  <div class="kpi"><div class="l">Espace temporaire</div><div class="v">{{ tmp_used|size }}</div>
+    <div class="bar"><span style="width: {{ (100 * tmp_used / tmp_quota) if tmp_quota else 0 }}%"></span></div>
+    <div class="muted">quota {{ settings.temp_quota_gb }} Go</div></div>
+</div>
+<div class="grid k3" style="margin-bottom:20px">
+  {% for st in ['done', 'pending', 'error', 'empty', 'skipped', 'deleted'] %}
+  <a class="kpi" href="/documents?status={{ st }}" style="color:inherit;text-decoration:none">
+    <div class="l">{{ STATUS_LABELS[st] }}</div><div class="v"><span class="badge {{ st }}" style="font-size:18px">{{ counts[st] }}</span></div></a>
+  {% endfor %}
+</div>
+<div class="card">
+  <h2>Activité</h2>
+  <dl class="kv">
+    <dt>Dernier scan</dt><dd>{{ state.last_scan|ts }}</dd>
+    {% if state.batch %}<dt>Lot benchmark en cours</dt><dd>{{ state.batch.files }} fichier(s), {{ state.batch.bytes|size }} / {{ settings.benchmark_batch_mb }} Mo</dd>{% endif %}
+    <dt>Dernier lot benchmark</dt><dd>{% if last_batch %}{{ last_batch.files }} fichier(s) · {{ last_batch.bytes|size }} · {{ last_batch.errors }} erreur(s) · {{ ((last_batch.ended_at - last_batch.started_at))|round|int }} s · RAM max extraction {{ last_batch.peak_rss_mb }} Mo · terminé le {{ last_batch.ended_at|ts }}{% else %}—{% endif %}</dd>
+    {% if state.last_error %}<dt>Dernière erreur</dt><dd>{{ state.last_error }}</dd>{% endif %}
+  </dl>
+</div>

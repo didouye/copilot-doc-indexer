@@ -1,0 +1,37 @@
+[project]
+name = "copilot-doc-indexer"
+version = "0.1.0"
+description = "Indexe et prépare le contenu textuel (NAS + flux web) pour Microsoft 365 Copilot via SharePoint"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+  "itsdangerous>=2.2",
+  "pydantic>=2.7",
+  "cryptography>=43",
+  "httpx>=0.27",
+  "feedparser>=6.0",
+  "markitdown[pdf,docx,pptx,xlsx]>=0.1",
+  "python-docx>=1.1",
+  "psutil>=6.0",
+  "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+docling = ["docling>=2.50"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/indexer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

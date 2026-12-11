@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<h1>Tableau de bord</h1>
+<p class="subtitle">Suivi de l'indexation et choix du mode de fonctionnement.</p>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <h2>Mode de fonctionnement</h2>
+  <form method="post" action="/mode" id="modeform">
+    <div class="modes">
+      {% set descr = {
+        'stop': "Aucun traitement. L'indexation est en pause.",
+        'benchmark': "Traite un lot de fichiers puis s'arrête. Relancer pour le lot suivant.",
+        'night': "Indexe en continu, uniquement entre " ~ settings.night_start ~ " et " ~ settings.night_end ~ ".",
+        'continuous': "Indexe en permanence ; rescanne les sources toutes les " ~ settings.rescan_minutes ~ " min."} %}
+      {% for key, label in MODES.items() %}
+      <button name="mode" value="{{ key }}" class="{{ 'on' if settings.mode == key }}">
+        <b>{{ label }}</b><span>{{ descr[key] }}</span></button>
+      {% endfor %}
+    </div>
+    <div class="actions">
+      <label style="margin:0">Taille d'un lot benchmark (Mo)</label>
+      <input type="number" name="benchmark_batch_mb" min="1" step="1" value="{{ settings.benchmark_batch_mb }}" style="width:120px">
+    </div>
+  </form>
+  <form method="post" action="/scan" class="actions"><button class="btn secondary">Rescanner les sources maintenant</button>
+    <span class="muted">Le scan s'exécute au prochain cycle lorsqu'un mode actif est sélectionné.</span></form>
+</div>
+
+<div id="status">{% include "_status.html" %}</div>
+
+<div class="card">
+  <h2>Derniers événements</h2>
+  <table>
+    <tr><th style="width:160px">Date</th><th style="width:90px">Niveau</th><th>Message</th></tr>
+    {% for e in events %}
+    <tr><td>{{ e.ts|ts }}</td><td><span class="badge {{ e.level }}">{{ e.level }}</span></td><td>{{ e.message }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Aucun événement pour l'instant.</td></tr>{% endfor %}
+  </table>
+  <div class="actions"><a href="/events">Voir tout le journal →</a></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+setInterval(async () => {
+  try { const r = await fetch('/partials/status'); if (r.ok) document.getElementById('status').innerHTML = await r.text(); } catch (e) {}
+}, 3000);
+</script>
+{% endblock %}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Indexeur Copilot{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+{% if request.session.get('admin') %}
+<div class="layout">
+  <nav class="side">
+    <div class="brand">Indexeur Copilot<small>Préparation du contenu pour Microsoft 365 Copilot</small></div>
+    {% set p = request.url.path %}
+    <a href="/" class="{{ 'active' if p == '/' }}">Tableau de bord</a>
+    <a href="/documents" class="{{ 'active' if p.startswith('/documents') }}">Documents</a>
+    <a href="/events" class="{{ 'active' if p.startswith('/events') }}">Journal</a>
+    <a href="/sources" class="{{ 'active' if p.startswith('/sources') }}">Sources</a>
+    <a href="/config" class="{{ 'active' if p.startswith('/config') }}">Configuration</a>
+    <div class="bottom"><a href="/logout">Se déconnecter</a></div>
+  </nav>
+  <main>{% block content %}{% endblock %}</main>
+</div>
+{% else %}
+{% block anon %}{% endblock %}
+{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

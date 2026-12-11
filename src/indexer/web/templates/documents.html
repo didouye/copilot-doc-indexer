@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<h1>Documents</h1>
+<p class="subtitle">{{ total }} document(s). Cliquez sur un document pour voir le détail et l'explication d'une erreur.</p>
+<div class="tabs">
+  <a href="/documents" class="{{ 'on' if not status }}">Tous</a>
+  {% for st, label in STATUS_LABELS.items() %}
+  <a href="/documents?status={{ st }}" class="{{ 'on' if status == st }}">{{ label }} ({{ counts[st] }})</a>
+  {% endfor %}
+</div>
+<form class="filters" method="get">
+  <input type="hidden" name="status" value="{{ status }}">
+  <div><label>Source</label><select name="source"><option value="">Toutes</option>
+    {% for s in sources %}<option value="{{ s.id }}" {{ 'selected' if source == s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div style="flex:1"><label>Recherche</label><input type="text" name="q" value="{{ q }}" placeholder="nom, chemin ou message d'erreur"></div>
+  <div><button class="btn secondary">Filtrer</button></div>
+</form>
+{% if status == 'error' and total %}
+<form method="post" action="/documents/retry-errors" class="actions" style="margin:-4px 0 14px">
+  <button class="btn small">Retraiter tous les documents en erreur</button></form>
+{% endif %}
+<table>
+  <tr><th>Statut</th><th>Document</th><th>Source</th><th>Taille</th><th>Moteur</th><th>Mis à jour</th></tr>
+  {% for d in rows %}
+  <tr>
+    <td><span class="badge {{ d.status }}">{{ STATUS_LABELS[d.status] }}</span></td>
+    <td><a href="/documents/{{ d.id }}">{{ d.title }}</a><div class="path muted" style="font-size:12px">{{ d.location }}</div>
+      {% if d.error %}<div style="color:var(--err);font-size:12.5px">{{ d.error|truncate(160) }}</div>{% endif %}</td>
+    <td>{{ d.source_name or '—' }}</td><td>{{ d.size|size }}</td><td>{{ d.engine or '—' }}</td><td>{{ d.updated_at|ts }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">Aucun document.</td></tr>{% endfor %}
+</table>
+<div class="pager">
+  {% if page > 1 %}<a class="btn small secondary" href="?status={{ status }}&source={{ source }}&q={{ q }}&page={{ page - 1 }}">← Précédent</a>{% endif %}
+  <span class="muted">Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a class="btn small secondary" href="?status={{ status }}&source={{ source }}&q={{ q }}&page={{ page + 1 }}">Suivant →</a>{% endif %}
+</div>
+{% endblock %}

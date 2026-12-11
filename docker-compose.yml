@@ -1,0 +1,25 @@
+# Déploiement Synology (Container Manager → Projet → Créer → coller ce fichier).
+# Adapter les chemins /volume1/... aux dossiers partagés réels du NAS.
+services:
+  indexer:
+    image: ghcr.io/didouye/copilot-doc-indexer:latest
+    container_name: copilot-doc-indexer
+    restart: unless-stopped
+    ports:
+      # <port sur le NAS>:<port interne>. Si 8080 est déjà pris par un autre conteneur ou service,
+      # changer UNIQUEMENT le nombre de gauche (ex. "8095:8080") ; l'interface sera alors sur :8095.
+      - "8080:8080"
+    environment:
+      TZ: Europe/Paris
+      # Mot de passe administrateur initial (8 caractères min.). Sans cette variable, il est demandé
+      # au premier accès à l'interface : faites ce premier accès immédiatement après l'installation.
+      # ADMIN_PASSWORD: "<votre-mot-de-passe>"
+    volumes:
+      # Données de l'application (base, modèles Docling, fichiers temporaires, sortie locale)
+      - /volume1/docker/copilot-indexer:/data
+      # Dossiers partagés à indexer, en LECTURE SEULE : une ligne par dossier partagé,
+      # /volume1/<dossier-partagé>:/nas/<nom>:ro (remplacer les exemples ci-dessous)
+      - /volume1/dossier1:/nas/dossier1:ro
+      - /volume1/dossier2:/nas/dossier2:ro
+    # Optionnel : plafonner la RAM du conteneur (Docling nécessite 4 Go+)
+    # mem_limit: 6g

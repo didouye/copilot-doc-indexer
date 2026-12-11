@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% set c = src.config if src else {} %}
+{% block title %}{{ 'Modifier' if src else 'Nouvelle' }} source{% endblock %}
+{% block content %}
+<p><a href="/sources">← Sources</a></p>
+<h1>{{ ('Modifier « ' ~ src.name ~ ' »') if src else {'nas': 'Nouveau dossier du NAS', 'actusnews': 'Nouvelle source Actusnews'}.get(kind, 'Nouveau flux web') }}</h1>
+<p class="subtitle">{{ {'nas': "Un dossier partagé du NAS, monté dans le conteneur en lecture seule.",
+  'actusnews': "Les communiqués publiés via l'API Actusnews (api.actusnews.com)."}.get(kind, "Un flux JSON ou RSS générique.") }}</p>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+<form method="post">
+<div class="card">
+  <div class="grid k2">
+    <div><label>Nom de la source <span class="hint">sert aussi de dossier sur SharePoint</span></label>
+      <input type="text" name="name" value="{{ src.name if src else '' }}" required placeholder="{{ 'nom-du-dossier' if kind == 'nas' else 'actusnews' }}"></div>
+    <div><label class="check" style="margin-top:34px"><input type="checkbox" name="enabled" {{ 'checked' if (not src or src.enabled) }}> Source active</label>
+      <p class="muted" style="font-size:12px;margin:0">Désactiver ou supprimer une source retire ses documents de SharePoint.</p></div>
+  </div>
+</div>
+{% if kind == 'nas' %}
+<div class="card">
+  <h2>Dossier</h2>
+  <div class="grid k2">
+    <div><label>Dossier dans le conteneur</label>
+      <input type="text" name="mount_path" list="mounts" value="{{ c.mount_path or '' }}" required placeholder="/nas/nom-du-dossier">
+      <datalist id="mounts">{% for m in mounts %}<option value="{{ m }}">{% endfor %}</datalist>
+      <p class="muted" style="font-size:12px">Dossiers montés détectés : {{ mounts|join(', ') if mounts else 'aucun' }}</p></div>
+    <div><label>Chemin affiché dans les citations <span class="hint">tel que les utilisateurs le connaissent</span></label>
+      <input type="text" name="display_prefix" value="{{ c.display_prefix or '' }}" placeholder="\\NOM-DU-NAS\nom-du-dossier"></div>
+  </div>
+</div>
+<div class="card">
+  <h2>Règle d'indexation</h2>
+  <label class="check"><input type="radio" name="policy" value="all" {{ 'checked' if c.policy != 'whitelist' }}> Tout le dossier <span class="hint">(contenu entièrement non confidentiel)</span></label>
+  <label class="check"><input type="radio" name="policy" value="whitelist" {{ 'checked' if c.policy == 'whitelist' }}> Liste blanche de sous-dossiers <span class="hint">(dossiers organisés par client, dont certains confidentiels)</span></label>
+  <div class="grid k2">
+    <div><label>Niveau du sous-dossier contrôlé</label>
+      <input type="number" name="depth" min="1" max="10" value="{{ c.depth or 2 }}">
+      <p class="muted" style="font-size:12px">2 = <code>&lt;partage&gt;/&lt;client&gt;/<b>&lt;dossier&gt;</b>/…</code> : le 2ᵉ niveau doit être un nom autorisé.</p></div>
+    <div><label>Noms autorisés pour cette source <span class="hint">un par ligne · vide = liste globale de la configuration</span></label>
+      <textarea name="allowed_names">{{ (c.allowed_names or [])|join('\n') }}</textarea></div>
+  </div>
+</div>
+{% elif kind == 'actusnews' %}
+{% set af = c.fields if c.fields else ACTUSNEWS_FIELDS %}
+<div class="card">
+  <h2>Compte Actusnews</h2>
+  <div class="grid k2">
+    <div><label>Clé API <span class="hint">{{ 'enregistrée · laisser vide pour conserver' if c.api_key_enc else 'fournie par Actusnews' }}</span></label>
+      <input type="password" name="api_key" value="" autocomplete="new-password" placeholder="clé fournie par Actusnews" {{ '' if c.api_key_enc else 'required' }}></div>
+    <div><label>Langue <span class="hint">chaque langue a sa propre position de synchronisation</span></label>
+      <select name="lang">{% for k, l in [('', 'Toutes'), ('fr', 'Français'), ('en', 'Anglais')] %}
+      <option value="{{ k }}" {{ 'selected' if (c.lang or '') == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div><label>Importer l'historique depuis l'année <span class="hint">vide = seulement les nouveaux communiqués</span></label>
+      <input type="number" name="history_from_year" min="1990" max="2100" value="{{ c.history_from_year or '' }}" placeholder="ex. 2024">
+      <p class="muted" style="font-size:12px">Import unique, sans effet sur la synchronisation. Nécessite le droit « historique » sur la clé.</p></div>
+    <div><label class="check" style="margin-top:34px"><input type="checkbox" name="index_files" {{ 'checked' if c.index_files }}> Indexer aussi les PDF joints</label>
+      <p class="muted" style="font-size:12px;margin:0">Chaque PDF devient un document distinct (téléchargé dans la limite du quota temporaire).</p></div>
+  </div>
+  <p class="help">La clé doit être utilisée depuis une adresse IP autorisée par Actusnews : communiquez-leur l'adresse IP publique du NAS.
+    Les nouveaux communiqués sont confirmés à Actusnews (accusé de réception) seulement une fois traités ; rien n'est jamais supprimé de SharePoint par cette source.</p>
+</div>
+<details class="card">
+  <summary><b>Avancé : noms des champs</b> <span class="hint">à ajuster d'après l'exemple brut de l'aperçu si un champ reste vide</span></summary>
+  <p class="help">Plusieurs noms possibles séparés par des virgules ; le premier non vide est utilisé. Chemins imbriqués avec des points (ex. <code>company.name</code>).</p>
+  <div class="grid k3">
+    {% for k, label in [('id', 'Identifiant'), ('title', 'Titre'), ('date', 'Date'), ('body', 'Contenu HTML'), ('url', 'URL publique'), ('company', 'Société')] %}
+    <div><label>{{ label }}</label><input type="text" name="f_{{ k }}" value="{{ af[k] }}"></div>{% endfor %}
+    <div><label>URL de l'API</label><input type="url" name="base_url" value="{{ c.base_url or 'https://api.actusnews.com' }}"></div>
+  </div>
+</details>
+{% else %}
+<div class="card">
+  <h2>Flux</h2>
+  <div class="grid k2">
+    <div><label>URL</label><input type="url" name="url" value="{{ c.url or '' }}" required placeholder="https://api.actusnews.com/…"></div>
+    <div><label>Format</label><select name="format"><option value="json" {{ 'selected' if c.format != 'rss' }}>JSON</option><option value="rss" {{ 'selected' if c.format == 'rss' }}>RSS</option></select></div>
+    <div><label>Authentification</label><select name="auth_mode">
+      {% for k, l in [('header', 'Clé dans un en-tête HTTP'), ('query', "Clé dans l'URL (paramètre)"), ('none', 'Aucune')] %}
+      <option value="{{ k }}" {{ 'selected' if (c.auth_mode or 'header') == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div><label>Nom de l'en-tête ou du paramètre</label><input type="text" name="auth_name" value="{{ c.auth_name or 'X-API-KEY' }}"></div>
+    <div><label>Clé du compte <span class="hint">{{ 'enregistrée · laisser vide pour conserver' if c.api_key_enc else 'non renseignée' }}</span></label>
+      <input type="password" name="api_key" value="" autocomplete="new-password" placeholder="act_…"></div>
+    <div><label>Ne garder que les communiqués depuis le <span class="hint">AAAA-MM-JJ, optionnel</span></label><input type="text" name="since" value="{{ c.since or '' }}"></div>
+  </div>
+</div>
+<div class="card">
+  <h2>Lecture du JSON</h2>
+  <p class="help">Indiquez où se trouvent les communiqués dans la réponse et le nom de chaque champ (chemins séparés par des points, ex. <code>data.items</code>).</p>
+  <div class="grid k3">
+    <div><label>Liste des éléments</label><input type="text" name="items_path" value="{{ c.items_path or '' }}" placeholder="(racine)"></div>
+    {% for k, label in [('id', 'Identifiant'), ('title', 'Titre'), ('date', 'Date'), ('body', 'Contenu (HTML ou texte)'), ('url', 'URL publique'), ('company', 'Société')] %}
+    <div><label>{{ label }}</label><input type="text" name="f_{{ k }}" value="{{ field_map[k] }}"></div>{% endfor %}
+  </div>
+  <h2 style="margin-top:20px">Pagination</h2>
+  <div class="grid k3">
+    <div><label>Paramètre de page <span class="hint">vide = pas de pagination</span></label><input type="text" name="page_param" value="{{ c.page_param or '' }}"></div>
+    <div><label>Paramètre de taille</label><input type="text" name="limit_param" value="{{ c.limit_param or '' }}"></div>
+    <div><label>Taille de page</label><input type="number" name="limit" min="1" value="{{ c.limit or 100 }}"></div>
+    <div><label>Pages maximum</label><input type="number" name="max_pages" min="1" value="{{ c.max_pages or 50 }}"></div>
+    <div><label>Paramètres fixes <span class="hint">nom=valeur, un par ligne</span></label>
+      <textarea name="extra_params" rows="3">{% for k, v in (c.extra_params or {}).items() %}{{ k }}={{ v }}
+{% endfor %}</textarea></div>
+  </div>
+</div>
+{% endif %}
+<div class="actions"><button class="btn">Enregistrer</button>
+  {% if src %}<a class="btn secondary" href="/sources/{{ src.id }}/preview">Aperçu</a>{% endif %}</div>
+</form>
+{% if src %}
+<form method="post" action="/sources/{{ src.id }}/delete" class="actions" onsubmit="return confirm('Supprimer cette source et retirer ses documents de SharePoint ?')">
+  <button class="btn danger">Supprimer la source</button></form>
+{% endif %}
+{% endblock %}

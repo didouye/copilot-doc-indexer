@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block anon %}
+<div class="login card">
+  <h1>Indexeur Copilot</h1>
+  <p class="subtitle">Connexion administrateur</p>
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <label>Mot de passe</label>
+    <input type="password" name="password" required autofocus>
+    <div class="actions"><button class="btn">Se connecter</button></div>
+  </form>
+</div>
+{% endblock %}
