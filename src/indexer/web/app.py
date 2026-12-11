@@ -429,7 +429,7 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
             return render(request, "source_form.html", 400, kind=src["kind"], src=src, mounts=nas_mounts(),
                           field_map=DEFAULT_MAP, error=str(e))
         db.log_event(conn, "info", f"Source « {name} » modifiée.")
-        orch.request_scan()
+        orch.source_changed(sid)
         return RedirectResponse("/sources", 303)
 
     @app.post("/sources/{sid}/delete")

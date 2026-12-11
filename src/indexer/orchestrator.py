@@ -149,6 +149,11 @@ class Orchestrator:
             return None
         return items
 
+    def source_changed(self, source_id: int) -> None:
+        """A source was edited: re-read Actusnews history with the new settings at next scan."""
+        set_kv(self.conn, f"actusnews_history:{source_id}", "")
+        self.request_scan()
+
     def actusnews_client(self, src: dict) -> ActusnewsClient:
         return ActusnewsClient(ActusnewsConfig(**src["config"]), self.box, self.http, sleep=self.sleep)
 

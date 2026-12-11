@@ -151,7 +151,7 @@ class ActusnewsClient:
             url = str(url) if url else None
             company = pick(p, f["company"])
             date = _parse_date(date_raw)
-            version = hashlib.sha1(f"{title}\n{date_raw}\n{body}".encode()).hexdigest()[:16]
+            version = hashlib.sha1(f"{title}\n{date_raw}\n{url}\n{company}\n{body}".encode()).hexdigest()[:16]
             location = url or f"Actusnews — publication {key}"
             out.append(SourceItem(
                 source_id=source_id, key=key, title=title or f"Communiqué {key}", location=location,

@@ -206,3 +206,27 @@ def test_orchestrator_api_error_is_logged(orch_env):
     api.fail_once["/v1/history/years"] = 401
     orch.scan()
     assert any("invalide" in e["message"] for e in db.list_events(orch.conn, "error"))
+
+
+def test_version_changes_when_url_or_company_mapping_changes(box):
+    api = FakeApi()
+    a = client(box, api).items_from(1, [pub(5)])[0]
+    b = client(box, api, fields={"url": "nope"}).items_from(1, [pub(5)])[0]
+    c = client(box, api, fields={"company": "nope"}).items_from(1, [pub(5)])[0]
+    assert len({a.version, b.version, c.version}) == 3
+
+
+def test_editing_source_reimports_history_with_new_mapping(orch_env):
+    orch, api, sid, out = orch_env
+    orch.scan()
+    run_idle(orch)
+    assert db.get_document(orch.conn, orch.conn.execute(
+        "SELECT id FROM documents WHERE key='3'").fetchone()[0])["client"] == "Acme"
+    cfg = db.get_source(orch.conn, sid)["config"]
+    cfg["fields"]["company"] = "title"
+    db.save_source(orch.conn, "actusnews", "actusnews", True, cfg, source_id=sid)
+    orch.source_changed(sid)
+    orch.scan()
+    doc = dict(orch.conn.execute("SELECT * FROM documents WHERE key='3'").fetchone())
+    assert doc["client"] == "CP 3" and doc["status"] == "pending"
+    assert sum(c.url.path == "/v1/history/years" for c in api.calls) == 2
