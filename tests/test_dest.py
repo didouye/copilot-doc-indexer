@@ -100,3 +100,12 @@ def test_missing_library(graph):
                                "Nope", "", client=httpx.Client(transport=httpx.MockTransport(graph)))
     with pytest.raises(RuntimeError, match="Nope"):
         sp.test()
+
+
+def test_site_path_is_normalized():
+    from indexer.dest.sharepoint import site_path
+    assert site_path("https://t.sharepoint.com/sites/ACTUSCopilot") == "t.sharepoint.com:/sites/ACTUSCopilot"
+    assert site_path(" https://t.sharepoint.com/sites/X/SitePages/Accueil.aspx ") == "t.sharepoint.com:/sites/X"
+    assert site_path("https://t.sharepoint.com/teams/Y/Shared%20Documents/Forms/AllItems.aspx") == "t.sharepoint.com:/teams/Y"
+    assert site_path("t.sharepoint.com/sites/Z/") == "t.sharepoint.com:/sites/Z"
+    assert site_path("https://t.sharepoint.com/") == "t.sharepoint.com:/"

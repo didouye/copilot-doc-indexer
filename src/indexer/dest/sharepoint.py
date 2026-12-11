@@ -12,6 +12,18 @@ SIMPLE_UPLOAD_MAX = 4 * 1024 * 1024
 CHUNK = 5 * 1024 * 1024  # multiple of 320 KiB as required by Graph
 
 
+def site_path(site_url: str) -> str:
+    """Graph site address '<host>:/sites/<name>' from any URL of the site (pages, libraries…)."""
+    url = site_url.strip()
+    if "://" not in url:
+        url = "https://" + url
+    u = urlparse(url)
+    parts = [p for p in u.path.split("/") if p]
+    if len(parts) >= 2 and parts[0].lower() in ("sites", "teams"):
+        return f"{u.hostname}:/{parts[0]}/{parts[1]}"
+    return f"{u.hostname}:/"
+
+
 class SharePointDestination:
     def __init__(self, tenant_id: str, client_id: str, client_secret: str, site_url: str,
                  library: str, folder: str, client: httpx.Client | None = None):
@@ -49,8 +61,7 @@ class SharePointDestination:
 
     def _site_info(self) -> dict:
         if self._site is None:
-            u = urlparse(self.site_url)
-            r = self.http.get(f"{GRAPH}/sites/{u.hostname}:{u.path.rstrip('/') or '/'}", headers=self._auth())
+            r = self.http.get(f"{GRAPH}/sites/{site_path(self.site_url)}", headers=self._auth())
             self._check(r, "accès au site SharePoint")
             self._site = r.json()
         return self._site
