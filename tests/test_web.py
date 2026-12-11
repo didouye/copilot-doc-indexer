@@ -196,3 +196,26 @@ def test_actusnews_source_form_and_preview(logged, app):
     assert "CP sept" in page and "Acme" in page
     assert "&#34;issuer&#34;" in page or "&quot;issuer&quot;" in page  # raw JSON sample shown
     assert db.list_sources(conn(app), "actusnews")[0]["config"]["api_key_enc"]
+
+
+def test_benchmark_with_nothing_pending_is_explained(logged, app):
+    orch = app.state.orch
+    db.save_source(conn(app), "nas", "docs", True, {"mount_path": "/nonexistent"})
+    logged.post("/mode", data={"mode": "benchmark"})
+    orch.tick()
+    assert load_settings(conn(app)).mode == "stop"
+    page = logged.get("/partials/status").text
+    assert "aucun document à traiter" in page.lower()
+
+
+def test_requeue_all_done_documents(logged, app):
+    from indexer.models import SourceItem
+    c = conn(app)
+    sid = db.save_source(c, "nas", "docs", True, {"mount_path": "/x"})
+    ids = [db.upsert_document(c, SourceItem(source_id=sid, key=f"{i}.pdf", title="a", location="/x",
+                                            doc_type="PDF", size=1, version="1"))[0] for i in range(3)]
+    db.set_status(c, ids[0], "done", out_relpath="docs/0.pdf.docx")
+    db.set_status(c, ids[1], "error", error="x")
+    db.set_status(c, ids[2], "deleted")
+    logged.post("/documents/requeue-all")
+    assert [db.get_document(c, i)["status"] for i in ids] == ["pending", "pending", "deleted"]

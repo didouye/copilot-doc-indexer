@@ -321,6 +321,10 @@ class Orchestrator:
         self.conn.commit()
         save_settings(self.conn, self.settings().model_copy(update={"mode": "stop"}))
         self.state["last_batch"], self.state["batch"] = b, None
+        if b["files"] == 0:
+            self._event("info", "Benchmark : aucun document à traiter (tout est déjà publié, en erreur ou ignoré). "
+                                "Mode repassé sur « stop ». Utilisez « Tout retraiter » pour refaire une mesure.")
+            return
         self._event("info", f"Lot benchmark terminé : {b['files']} fichier(s), {b['bytes'] / MB:.1f} Mo, "
                             f"{b['errors']} erreur(s), {b['ended_at'] - b['started_at']:.0f} s, "
                             f"RAM max extraction {b['peak_rss_mb']} Mo. Mode repassé sur « stop ».")

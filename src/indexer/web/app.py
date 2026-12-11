@@ -173,12 +173,11 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
                     state=orch.state, ram_total=vm.total, ram_free=vm.available,
                     tmp_used=ws.usage_bytes(), tmp_quota=ws.quota_bytes,
                     last_batch=dict(last_batch) if last_batch else None,
-                    docling_ok=docling_available(), now=time.time())
+                    docling_ok=docling_available(), now=time.time(), events=db.list_events(conn, limit=10))
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard(request: Request):
-        return render(request, "dashboard.html", **status_ctx(),
-                      events=db.list_events(conn, limit=10))
+        return render(request, "dashboard.html", **status_ctx())
 
     @app.get("/partials/status", response_class=HTMLResponse)
     def partial_status(request: Request):
@@ -249,6 +248,14 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
         conn.commit()
         db.log_event(conn, "info", f"{n} document(s) en erreur remis à traiter.")
         return RedirectResponse("/documents?status=pending", 303)
+
+    @app.post("/documents/requeue-all")
+    def requeue_all():
+        n = conn.execute("UPDATE documents SET status='pending', error=NULL, updated_at=? "
+                         "WHERE status IN ('done','error','skipped','empty')", (time.time(),)).rowcount
+        conn.commit()
+        db.log_event(conn, "info", f"{n} document(s) remis à traiter (retraitement complet).")
+        return RedirectResponse("/", 303)
 
     @app.get("/events", response_class=HTMLResponse)
     def events(request: Request, level: str = ""):

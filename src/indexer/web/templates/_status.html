@@ -1,4 +1,10 @@
+<span id="cur-mode" data-mode="{{ settings.mode }}" hidden></span>
 {% set total = counts.values()|sum - counts.deleted %}
+{% if last_batch and last_batch.files == 0 and settings.mode == 'stop' %}
+<div class="alert info"><b>Le dernier benchmark ({{ last_batch.ended_at|ts }}) n'a trouvé aucun document à traiter</b> :
+  tout est déjà publié, en erreur ou ignoré, ou aucune source n'est active. Pour mesurer à nouveau, cliquez sur
+  « Tout retraiter » puis relancez Benchmark ; pour indexer de nouveaux fichiers, ajoutez-les ou vérifiez les sources.</div>
+{% endif %}
 {% set processed = counts.done + counts.error + counts.skipped + counts.empty %}
 <div class="grid k4" style="margin-bottom:20px">
   <div class="kpi"><div class="l">Mode</div><div class="v">{{ MODES[settings.mode] }}</div>
@@ -27,4 +33,15 @@
     <dt>Dernier lot benchmark</dt><dd>{% if last_batch %}{{ last_batch.files }} fichier(s) · {{ last_batch.bytes|size }} · {{ last_batch.errors }} erreur(s) · {{ ((last_batch.ended_at - last_batch.started_at))|round|int }} s · RAM max extraction {{ last_batch.peak_rss_mb }} Mo · terminé le {{ last_batch.ended_at|ts }}{% else %}—{% endif %}</dd>
     {% if state.last_error %}<dt>Dernière erreur</dt><dd>{{ state.last_error }}</dd>{% endif %}
   </dl>
+</div>
+
+<div class="card">
+  <h2>Derniers événements</h2>
+  <table>
+    <tr><th style="width:160px">Date</th><th style="width:90px">Niveau</th><th>Message</th></tr>
+    {% for e in events %}
+    <tr><td>{{ e.ts|ts }}</td><td><span class="badge {{ e.level }}">{{ e.level }}</span></td><td>{{ e.message }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Aucun événement pour l'instant.</td></tr>{% endfor %}
+  </table>
+  <div class="actions"><a href="/events">Voir tout le journal →</a></div>
 </div>

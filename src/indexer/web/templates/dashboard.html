@@ -26,25 +26,23 @@
   </form>
   <form method="post" action="/scan" class="actions"><button class="btn secondary">Rescanner les sources maintenant</button>
     <span class="muted">Le scan s'exécute au prochain cycle lorsqu'un mode actif est sélectionné.</span></form>
+  <form method="post" action="/documents/requeue-all" class="actions"
+        onsubmit="return confirm('Remettre tous les documents (publiés, en erreur, ignorés, sans texte) à traiter ? Ils seront réextraits et republiés au prochain passage.')">
+    <button class="btn secondary">Tout retraiter</button>
+    <span class="muted">Utile pour refaire un benchmark ou appliquer un changement de moteur à tous les documents.</span></form>
 </div>
 
 <div id="status">{% include "_status.html" %}</div>
 
-<div class="card">
-  <h2>Derniers événements</h2>
-  <table>
-    <tr><th style="width:160px">Date</th><th style="width:90px">Niveau</th><th>Message</th></tr>
-    {% for e in events %}
-    <tr><td>{{ e.ts|ts }}</td><td><span class="badge {{ e.level }}">{{ e.level }}</span></td><td>{{ e.message }}</td></tr>
-    {% else %}<tr><td colspan="3" class="muted">Aucun événement pour l'instant.</td></tr>{% endfor %}
-  </table>
-  <div class="actions"><a href="/events">Voir tout le journal →</a></div>
-</div>
 {% endblock %}
 {% block scripts %}
 <script>
 setInterval(async () => {
-  try { const r = await fetch('/partials/status'); if (r.ok) document.getElementById('status').innerHTML = await r.text(); } catch (e) {}
+  try { const r = await fetch('/partials/status'); if (r.ok) {
+    document.getElementById('status').innerHTML = await r.text();
+    const m = document.getElementById('cur-mode');
+    if (m) document.querySelectorAll('#modeform button[name=mode]').forEach(b => b.classList.toggle('on', b.value === m.dataset.mode));
+  } } catch (e) {}
 }, 3000);
 </script>
 {% endblock %}
