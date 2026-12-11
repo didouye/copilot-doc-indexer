@@ -20,8 +20,11 @@
       {% endfor %}
     </div>
     <div class="actions">
-      <label style="margin:0">Taille d'un lot benchmark (Mo)</label>
-      <input type="number" name="benchmark_batch_mb" min="1" step="1" value="{{ settings.benchmark_batch_mb }}" style="width:120px">
+      <label style="margin:0">Lot benchmark : arrêt à</label>
+      <input type="number" name="benchmark_batch_files" min="0" step="1" value="{{ settings.benchmark_batch_files }}" style="width:100px">
+      <span class="muted">fichiers ou</span>
+      <input type="number" name="benchmark_batch_mb" min="1" step="1" value="{{ settings.benchmark_batch_mb }}" style="width:100px">
+      <span class="muted">Mo de fichiers sources (le premier atteint ; 0 fichier = pas de limite)</span>
     </div>
   </form>
   <form method="post" action="/scan" class="actions"><button class="btn secondary">Rescanner les sources maintenant</button>

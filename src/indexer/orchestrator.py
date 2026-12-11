@@ -40,6 +40,10 @@ DEST_KV = "published_destination"
 DEST_FP_FIELDS = DEST_FIELDS - {"sp_client_secret_enc"}
 
 
+class DestinationError(RuntimeError):
+    """The destination refused a write: pause instead of failing every document."""
+
+
 def in_night_window(now: datetime, start: str, end: str) -> bool:
     t = now.hour * 60 + now.minute
     s = int(start[:2]) * 60 + int(start[3:])
@@ -264,6 +268,8 @@ class Orchestrator:
                                if src["kind"] == "actusnews" else {})
                     try:
                         ws.download(self.http, doc["url"], path, headers=headers, timeout=300)
+                        doc["size"] = path.stat().st_size
+                        self.conn.execute("UPDATE documents SET size=? WHERE id=?", (doc["size"], doc["id"]))
                     except QuotaExceeded as e:
                         self._unpublish(s, doc, "skipped", str(e))
                         self._event("info", f"Ignoré : {doc['title']} — {e}", doc["id"])
@@ -294,13 +300,18 @@ class Orchestrator:
                 out = job / "out.docx"
                 render_docx(text, prov, out)
                 relpath = safe_relpath(src["name"], doc["key"])
-                if doc.get("out_relpath") and doc["out_relpath"] != relpath:
-                    self.destination(s).delete(doc["out_relpath"])
-                remote_id = self.destination(s).put(relpath, out)
+                try:
+                    if doc.get("out_relpath") and doc["out_relpath"] != relpath:
+                        self.destination(s).delete(doc["out_relpath"])
+                    remote_id = self.destination(s).put(relpath, out)
+                except Exception as e:  # noqa: BLE001
+                    raise DestinationError(str(e)) from e
                 db.set_status(self.conn, doc["id"], "done", error=None, engine=res.engine + (
                     " (repli)" if res.fallback else ""), chars=len(text), out_relpath=relpath,
                               remote_id=remote_id, duration_s=round(time.time() - t0, 1))
                 return "done"
+        except DestinationError:
+            raise
         except Exception as e:  # noqa: BLE001 — never kill the loop
             msg = f"{type(e).__name__}: {e}"
             db.set_status(self.conn, doc["id"], "error", error=msg, duration_s=round(time.time() - t0, 1))
@@ -383,7 +394,9 @@ class Orchestrator:
             if s.mode == "benchmark":
                 if self.state["batch"] is None:
                     self.state["batch"] = {"started_at": time.time(), "files": 0, "bytes": 0, "errors": 0}
-                if self.state["batch"]["bytes"] >= s.benchmark_batch_mb * MB:
+                b = self.state["batch"]
+                if b["bytes"] >= s.benchmark_batch_mb * MB or (
+                        s.benchmark_batch_files and b["files"] >= s.benchmark_batch_files):
                     self._finish_batch(s)
                     return False
             doc = self.next_pending()
@@ -391,7 +404,17 @@ class Orchestrator:
                 if s.mode == "benchmark":
                     self._finish_batch(s)
                 return False
-            status = self.process_one(doc)
+            try:
+                status = self.process_one(doc)
+            except DestinationError as e:
+                save_settings(self.conn, self.settings().model_copy(update={"mode": "stop"}))
+                if self.state["batch"] is not None:
+                    self._finish_batch(self.settings())
+                msg = (f"Destination inaccessible : {e} — indexation mise en pause (mode « Arrêt »). "
+                       "Corrigez la destination (Configuration → Tester la destination) puis relancez.")
+                self._event("error", msg, doc["id"])
+                self.state["last_error"] = msg
+                return False
             if s.mode == "benchmark" and self.state["batch"] is not None:
                 b = self.state["batch"]
                 b["files"] += 1

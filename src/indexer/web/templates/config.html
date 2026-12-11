@@ -57,8 +57,10 @@
     <div><label>Fuseau horaire</label><input type="text" name="timezone" value="{{ settings.timezone }}"></div>
     <div><label>Rescan des sources <span class="hint">minutes</span></label>
       <input type="number" name="rescan_minutes" min="1" value="{{ settings.rescan_minutes }}"></div>
-    <div><label>Taille d'un lot benchmark <span class="hint">Mo</span></label>
+    <div><label>Taille d'un lot benchmark <span class="hint">Mo de fichiers sources</span></label>
       <input type="number" name="benchmark_batch_mb" min="1" value="{{ settings.benchmark_batch_mb }}"></div>
+    <div><label>Nombre de fichiers par lot benchmark <span class="hint">0 = pas de limite</span></label>
+      <input type="number" name="benchmark_batch_files" min="0" value="{{ settings.benchmark_batch_files }}"></div>
   </div>
 </div>
 

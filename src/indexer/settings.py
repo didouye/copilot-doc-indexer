@@ -28,6 +28,7 @@ class Settings(BaseModel):
     extract_timeout_s: float = Field(600, gt=0)
     min_chars: int = Field(50, ge=0)
     benchmark_batch_mb: int = Field(200, ge=1)
+    benchmark_batch_files: int = Field(100, ge=0)  # 0 = no file-count limit
     night_start: str = "22:00"
     night_end: str = "06:00"
     timezone: str = "Europe/Paris"

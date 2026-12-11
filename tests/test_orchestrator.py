@@ -184,3 +184,40 @@ def test_feed_source(env):
     assert len(files) == 1 and files[0].parent.name == "actusnews"
     texts = [p.text for p in docx.Document(files[0]).paragraphs]
     assert "Emplacement : https://www.actusnews.com/fr/42" in texts
+
+
+def test_benchmark_stops_after_file_count(env):
+    orch, conn, nas, out, sid = env
+    for n in "abcd":
+        put(nas, f"ClientA/Communiqués/{n}.pdf", size=10)
+    save_settings(conn, load_settings(conn).model_copy(
+        update={"mode": "benchmark", "benchmark_batch_mb": 200, "benchmark_batch_files": 3}))
+    run_until_idle(orch)
+    assert load_settings(conn).mode == "stop"
+    assert db.status_counts(conn)["done"] == 3 and db.status_counts(conn)["pending"] == 1
+
+
+class BrokenDest:
+    def put(self, relpath, path):
+        raise RuntimeError("Échec accès au site SharePoint (HTTP 401) : General exception while processing")
+
+    def delete(self, relpath):
+        pass
+
+    def test(self):
+        return "x"
+
+
+def test_destination_failure_pauses_instead_of_erroring_everything(tmp_path):
+    nas = tmp_path / "nas" / "docs"
+    box = SecretBox(tmp_path / "data" / "secret.key")
+    orch = Orchestrator(tmp_path / "data", box, destination_factory=lambda s: BrokenDest(), extractor=fake_extractor)
+    conn = orch.conn
+    save_settings(conn, Settings(mode="continuous"))
+    db.save_source(conn, "nas", "docs", True, {"mount_path": str(nas), "policy": "all"})
+    for n in "abc":
+        put(nas, f"{n}.pdf")
+    run_until_idle(orch)
+    assert load_settings(conn).mode == "stop"
+    assert db.status_counts(conn)["pending"] == 3 and db.status_counts(conn)["error"] == 0
+    assert any("pause" in e["message"] and "401" in e["message"] for e in db.list_events(conn, "error"))

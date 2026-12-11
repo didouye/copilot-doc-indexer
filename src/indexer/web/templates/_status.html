@@ -29,7 +29,7 @@
   <h2>Activité</h2>
   <dl class="kv">
     <dt>Dernier scan</dt><dd>{{ state.last_scan|ts }}</dd>
-    {% if state.batch %}<dt>Lot benchmark en cours</dt><dd>{{ state.batch.files }} fichier(s), {{ state.batch.bytes|size }} / {{ settings.benchmark_batch_mb }} Mo</dd>{% endif %}
+    {% if state.batch %}<dt>Lot benchmark en cours</dt><dd>{{ state.batch.files }}{% if settings.benchmark_batch_files %} / {{ settings.benchmark_batch_files }}{% endif %} fichier(s) · {{ state.batch.bytes|size }} / {{ settings.benchmark_batch_mb }} Mo</dd>{% endif %}
     <dt>Dernier lot benchmark</dt><dd>{% if last_batch %}{{ last_batch.files }} fichier(s) · {{ last_batch.bytes|size }} · {{ last_batch.errors }} erreur(s) · {{ ((last_batch.ended_at - last_batch.started_at))|round|int }} s · RAM max extraction {{ last_batch.peak_rss_mb }} Mo · terminé le {{ last_batch.ended_at|ts }}{% else %}—{% endif %}</dd>
     {% if state.last_error %}<dt>Dernière erreur</dt><dd>{{ state.last_error }}</dd>{% endif %}
   </dl>

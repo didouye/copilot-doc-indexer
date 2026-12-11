@@ -190,6 +190,8 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
         upd = {"mode": f.get("mode", s.mode)}
         if f.get("benchmark_batch_mb"):
             upd["benchmark_batch_mb"] = int(f["benchmark_batch_mb"])
+        if f.get("benchmark_batch_files") not in (None, ""):
+            upd["benchmark_batch_files"] = int(f["benchmark_batch_files"])
         try:
             save_settings(conn, Settings.model_validate({**s.model_dump(), **upd}))
         except (ValidationError, ValueError) as e:
@@ -279,7 +281,7 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
         s = load_settings(conn)
         data = s.model_dump()
         for k in ("temp_quota_gb", "docling_min_free_ram_gb", "docling_threads", "extract_timeout_s",
-                  "min_chars", "benchmark_batch_mb", "night_start", "night_end", "rescan_minutes", "timezone",
+                  "min_chars", "benchmark_batch_mb", "benchmark_batch_files", "night_start", "night_end", "rescan_minutes", "timezone",
                   "destination", "sp_tenant_id", "sp_client_id", "sp_site_url", "sp_library", "sp_folder"):
             if k in f:
                 data[k] = str(f[k]).strip()
