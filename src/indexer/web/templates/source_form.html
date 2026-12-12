@@ -63,8 +63,8 @@
   <summary><b>Avancé : noms des champs</b> <span class="hint">à ajuster d'après l'exemple brut de l'aperçu si un champ reste vide</span></summary>
   <p class="help">Plusieurs noms possibles séparés par des virgules ; le premier non vide est utilisé. Chemins imbriqués avec des points (ex. <code>company.name</code>).</p>
   <div class="grid k3">
-    {% for k, label in [('id', 'Identifiant'), ('title', 'Titre'), ('date', 'Date'), ('body', 'Contenu HTML'), ('url', 'URL publique'), ('company', 'Société')] %}
-    <div><label>{{ label }}</label><input type="text" name="f_{{ k }}" value="{{ af[k] }}"></div>{% endfor %}
+    {% for k, label in [('id', 'Identifiant'), ('title', 'Titre'), ('date', 'Date'), ('body', 'Contenu HTML'), ('url', 'URL publique'), ('company', 'Société'), ('category', 'Catégorie')] %}
+    <div><label>{{ label }}</label><input type="text" name="f_{{ k }}" value="{{ af.get(k) or ACTUSNEWS_FIELDS[k] }}"></div>{% endfor %}
     <div><label>URL de l'API</label><input type="url" name="base_url" value="{{ c.base_url or 'https://api.actusnews.com' }}"></div>
   </div>
 </details>

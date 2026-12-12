@@ -31,7 +31,7 @@ def provenance_lines(p: Provenance) -> list[str]:
         meta.append(f"Client : {p.client}")
     meta.append(f"Indexé le : {p.indexed_at:%Y-%m-%d}")
     return [
-        f"Source : communiqué « {p.title} »" if p.doc_type == "Communiqué" else f"Source : fichier « {p.filename} »",
+        f"Source : communiqué « {p.title} »" if p.doc_type.startswith("Communiqué") else f"Source : fichier « {p.filename} »",
         f"Emplacement : {p.location}",
         " · ".join(meta),
     ]

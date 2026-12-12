@@ -30,8 +30,9 @@ DEFAULT_FIELDS = {
     "id": "id,uuid,publication_id",
     "title": "title,headline,subject,name",
     "date": "published_at,publication_date,date,datetime,published,created_at",
-    "company": "company.name,issuer.name,company,issuer,societe,emetteur",
-    "url": "url,link,permalink,web_url",
+    "company": "company_name,company.name,issuer.name,company,issuer,societe,emetteur",
+    "url": "url,link,permalink,web_url,files.0.url",
+    "category": "lov.0.labels.fr,category,rubrique",
     "body": "description_html,description,content_html,content,body",
 }
 
@@ -150,12 +151,16 @@ class ActusnewsClient:
             url = pick(p, f["url"])
             url = str(url) if url else None
             company = pick(p, f["company"])
+            category = pick(p, f.get("category", ""))
+            if isinstance(category, dict):
+                category = " — ".join(str(v) for v in category.values() if isinstance(v, (str, int)) and str(v))
+            doc_type = f"Communiqué ({category})" if category else "Communiqué"
             date = _parse_date(date_raw)
             version = hashlib.sha1(f"{title}\n{date_raw}\n{url}\n{company}\n{body}".encode()).hexdigest()[:16]
             location = url or f"Actusnews — publication {key}"
             out.append(SourceItem(
                 source_id=source_id, key=key, title=title or f"Communiqué {key}", location=location,
-                doc_type="Communiqué", size=len(body.encode()), version=version, inline_html=body,
+                doc_type=doc_type, size=len(body.encode()), version=version, inline_html=body,
                 url=url, client=str(company) if company else None,
                 modified=_naive(date) if date else None))
             if not self.cfg.index_files:

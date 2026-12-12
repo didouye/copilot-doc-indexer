@@ -230,3 +230,21 @@ def test_editing_source_reimports_history_with_new_mapping(orch_env):
     doc = dict(orch.conn.execute("SELECT * FROM documents WHERE key='3'").fetchone())
     assert doc["client"] == "CP 3" and doc["status"] == "pending"
     assert sum(c.url.path == "/v1/history/years" for c in api.calls) == 2
+
+
+def test_real_actusnews_schema():
+    real = {"id": "communiques:95738", "type": "communiques", "company": "6267",
+            "company_name": "EXAIL-TECHNOLOGIES", "title": "Nouvelle commande", "description_html": TEXT,
+            "lov": [{"code": "001006", "labels": {"fr": {"type": "Informations privilégiées",
+                                                          "subtype": "Autres communiqués"}}}],
+            "language": "FR", "published_at": "2026-01-05T07:30:00+01:00",
+            "files": [{"format": "pdf", "name": "cp.pdf", "size": 191326,
+                       "url": "https://www.actusnews.com/documents_communiques/ACTUS-0-95738-cp.pdf"}]}
+    box = SecretBox.__new__(SecretBox)
+    c = ActusnewsClient(ActusnewsConfig(index_files=True), box, httpx.Client(), sleep=lambda s: None)
+    cp, pdf = c.items_from(1, [real])
+    assert cp.client == "EXAIL-TECHNOLOGIES" and cp.key == "communiques:95738"
+    assert cp.location == "https://www.actusnews.com/documents_communiques/ACTUS-0-95738-cp.pdf"
+    assert cp.doc_type == "Communiqué (Informations privilégiées — Autres communiqués)"
+    assert pdf.doc_type == "PDF" and pdf.size == 191326
+    assert c.auth_headers(pdf.url) == {}  # www.actusnews.com: no key sent
