@@ -83,3 +83,22 @@ def test_long_title_does_not_break_core_properties(tmp_path):
     assert len(cp.title) <= 255 and len(cp.comments) <= 255 and len(cp.subject) <= 255
     texts = [p.text for p in d.paragraphs]
     assert any(t.startswith("Source : communiqué « BewellConnect") for t in texts)
+
+
+def test_repeated_numeric_cells_are_kept():
+    from indexer.clean import clean_markdown
+    rows = "\n".join(["1", "0,50 €", "-   €", "2"] * 10)
+    md = "Bilan semestriel du contrat de liquidité\n\n" + rows + "\n\nCommuniqué de presse\n\n" \
+         + "Texte.\n\nCommuniqué de presse\n\nAutre texte.\n\nCommuniqué de presse\n"
+    out = clean_markdown(md, 10)
+    assert out.count("0,50 €") == 10 and out.count("- €") == 10
+    assert "Communiqué de presse" not in out  # real repeated boilerplate still removed
+
+
+def test_letter_spaced_titles_are_rejoined():
+    from indexer.clean import clean_markdown
+    md = ("D E C E M B E R   2 0 2 5\n\nR E L O C A T I O N   O F   R O C H E   B O B O I S\n\n"
+          "Roche Bobois has relocated its historic London showroom. A B testing stays as is.")
+    out = clean_markdown(md, 10)
+    assert "DECEMBER 2025" in out and "RELOCATION OF ROCHE BOBOIS" in out
+    assert "A B testing" in out

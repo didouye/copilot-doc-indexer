@@ -13,17 +13,35 @@ REPEAT_MAX_LEN = 80
 REPEAT_MIN_COUNT = 3
 
 
+_LETTER_SPACED = re.compile(r"[^\W_](?: [^\W_])+(?:\s{2,}[^\W_](?: [^\W_])*)*")
+
+
+def _unspace(line: str) -> str:
+    """'R O C H E   B O B O I S' (letter-spaced PDF titles) -> 'ROCHE BOBOIS'."""
+    s = line.strip()
+    if len(s) < 7 or not _LETTER_SPACED.fullmatch(s):
+        return line
+    return " ".join(w.replace(" ", "") for w in re.split(r"\s{2,}", s))
+
+
+def _is_wordy(line: str) -> bool:
+    """Header/footer candidates must be real text: never numbers, amounts or table cells."""
+    letters = sum(c.isalpha() for c in line)
+    return letters >= 6 and letters >= 0.6 * sum(not c.isspace() for c in line)
+
+
 def clean_markdown(md: str, min_chars: int = 50) -> str | None:
     text = unicodedata.normalize("NFC", md).replace(" ", " ").replace(" ", " ")
     text = _IMAGE.sub("", text)
-    lines = [_SPACES.sub(" ", ln).rstrip() for ln in text.splitlines()]
+    lines = [_SPACES.sub(" ", _unspace(ln)).rstrip() for ln in text.splitlines()]
 
     def is_table(ln: str) -> bool:
         return ln.lstrip().startswith("|")
 
     counts = Counter(ln.strip() for ln in lines if ln.strip() and not is_table(ln))
     repeated = {ln for ln, n in counts.items()
-                if n >= REPEAT_MIN_COUNT and len(ln) <= REPEAT_MAX_LEN and not ln.startswith("#")}
+                if n >= REPEAT_MIN_COUNT and len(ln) <= REPEAT_MAX_LEN and not ln.startswith("#")
+                and _is_wordy(ln)}
 
     out: list[str] = []
     for ln in lines:
