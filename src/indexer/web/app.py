@@ -368,7 +368,7 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
                 base_url=str(f.get("base_url", "")).strip() or "https://api.actusnews.com",
                 api_key_enc=box.encrypt(key) if key else old_key,
                 lang=str(f.get("lang", "")).strip() if f.get("lang") in ("fr", "en") else "",
-                index_files=f.get("index_files") == "on",
+                files_mode=str(f.get("files_mode") or "auto"),
                 history_from_year=int(f.get("history_from_year") or 0),
                 fields={k: str(f.get(f"f_{k}", "")).strip() or v for k, v in DEFAULT_FIELDS.items()})
             if not acfg.api_key_enc:

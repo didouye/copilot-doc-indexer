@@ -13,9 +13,11 @@ configurable as comma-separated candidates, the first non-empty value wins.
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 import time
 
-from typing import Any, Callable
+from typing import Literal, Any, Callable
 from urllib.parse import urlparse
 
 import httpx
@@ -41,7 +43,11 @@ class ActusnewsConfig(BaseModel):
     base_url: str = "https://api.actusnews.com"
     api_key_enc: str = ""
     lang: str = ""  # "", "fr" or "en" — separate sync positions per language
-    index_files: bool = False  # also index attached PDF files
+    index_files: bool = False  # legacy: True = files_mode "always"
+    # auto: description HTML, replaced by the attached PDF when it is only a stub
+    # ("Télécharger le fichier correspondant.") ; never: HTML only ; always: HTML + every PDF
+    files_mode: Literal["auto", "never", "always"] = "auto"
+    min_body_chars: int = Field(300, ge=0)
     history_from_year: int = 0  # 0 = no history import
     fields: dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_FIELDS))
     max_pages: int = Field(500, ge=1)
@@ -101,6 +107,7 @@ class ActusnewsClient:
         self.http = http
         self.sleep = sleep
         self.retries = retries
+        self.files_mode = "always" if cfg.index_files else cfg.files_mode
         self.fields = {**DEFAULT_FIELDS, **{k: v for k, v in cfg.fields.items() if v.strip()}}
 
     # ------------------------------------------------------------- http
@@ -158,25 +165,36 @@ class ActusnewsClient:
             date = _parse_date(date_raw)
             version = hashlib.sha1(f"{title}\n{date_raw}\n{url}\n{company}\n{body}".encode()).hexdigest()[:16]
             location = url or f"Actusnews — publication {key}"
-            out.append(SourceItem(
-                source_id=source_id, key=key, title=title or f"Communiqué {key}", location=location,
-                doc_type=doc_type, size=len(body.encode()), version=version, inline_html=body,
-                url=url, client=str(company) if company else None,
-                modified=_naive(date) if date else None))
-            if not self.cfg.index_files:
-                continue
+            client = str(company) if company else None
+            modified = _naive(date) if date else None
+            pdfs = []
             for fl in p.get("files") or []:
                 if not isinstance(fl, dict) or not fl.get("url"):
                     continue
                 name = str(fl.get("name") or fl["url"].rsplit("/", 1)[-1])
-                if str(fl.get("format", "")).upper() != "PDF" and not name.lower().endswith(".pdf"):
-                    continue
+                if str(fl.get("format", "")).upper() == "PDF" or name.lower().endswith(".pdf"):
+                    pdfs.append((name, fl))
+            text_len = len(re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", body))).strip())
+            if self.files_mode == "auto" and pdfs and text_len < self.cfg.min_body_chars:
+                name, fl = pdfs[0]
+                out.append(SourceItem(
+                    source_id=source_id, key=key, title=title or f"Communiqué {key}", location=url or str(fl["url"]),
+                    doc_type=doc_type, size=int(fl.get("size") or 0),
+                    version=hashlib.sha1(f"{version}/pdf/{name}".encode()).hexdigest()[:16],
+                    url=str(fl["url"]), client=client, modified=modified))
+                continue
+            out.append(SourceItem(
+                source_id=source_id, key=key, title=title or f"Communiqué {key}", location=location,
+                doc_type=doc_type, size=len(body.encode()), version=version, inline_html=body,
+                url=url, client=client, modified=modified))
+            if self.files_mode != "always":
+                continue
+            for name, fl in pdfs:
                 out.append(SourceItem(
                     source_id=source_id, key=f"{key}/{name}", title=f"{title or key} — {name}",
                     location=location, doc_type="PDF", size=int(fl.get("size") or 0),
                     version=hashlib.sha1(f"{version}/{name}".encode()).hexdigest()[:16],
-                    url=str(fl["url"]), client=str(company) if company else None,
-                    modified=_naive(date) if date else None))
+                    url=str(fl["url"]), client=client, modified=modified))
         return out
 
     # -------------------------------------------------------------- api

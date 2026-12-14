@@ -184,12 +184,12 @@ def test_actusnews_source_form_and_preview(logged, app):
     app.state.orch.http = httpx.Client(transport=httpx.MockTransport(api))
     r = logged.post("/sources/new?kind=actusnews", data={
         "name": "actusnews", "enabled": "on", "api_key": "act_secret", "lang": "fr",
-        "index_files": "on", "history_from_year": "2025", "f_company": "issuer.label"}, follow_redirects=False)
+        "files_mode": "always", "history_from_year": "2025", "f_company": "issuer.label"}, follow_redirects=False)
     assert r.status_code == 303
     src = db.list_sources(conn(app), "actusnews")[0]
     cfg = src["config"]
     assert app.state.box.decrypt(cfg["api_key_enc"]) == "act_secret"
-    assert cfg["lang"] == "fr" and cfg["index_files"] and cfg["history_from_year"] == 2025
+    assert cfg["lang"] == "fr" and cfg["files_mode"] == "always" and cfg["history_from_year"] == 2025
     assert cfg["fields"]["company"] == "issuer.label"
     assert "act_secret" not in logged.get(f"/sources/{src['id']}").text
     page = logged.get(f"/sources/{src['id']}/preview").text

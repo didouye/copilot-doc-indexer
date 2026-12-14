@@ -53,8 +53,13 @@
     <div><label>Importer l'historique depuis l'année <span class="hint">vide = seulement les nouveaux communiqués</span></label>
       <input type="number" name="history_from_year" min="1990" max="2100" value="{{ c.history_from_year or '' }}" placeholder="ex. 2024">
       <p class="muted" style="font-size:12px">Import unique, sans effet sur la synchronisation. Nécessite le droit « historique » sur la clé.</p></div>
-    <div><label class="check" style="margin-top:34px"><input type="checkbox" name="index_files" {{ 'checked' if c.index_files }}> Indexer aussi les PDF joints</label>
-      <p class="muted" style="font-size:12px;margin:0">Chaque PDF devient un document distinct (téléchargé dans la limite du quota temporaire).</p></div>
+    <div><label>PDF joints aux communiqués</label>
+      <select name="files_mode">{% set fm = c.files_mode or ('always' if c.index_files else 'auto') %}
+        {% for k, l in [('auto', "Automatique : le PDF remplace le texte quand celui-ci n'est qu'un lien (recommandé)"),
+                        ('never', 'Jamais : texte du communiqué uniquement'),
+                        ('always', 'Toujours : texte du communiqué + chaque PDF en document séparé')] %}
+        <option value="{{ k }}" {{ 'selected' if fm == k }}>{{ l }}</option>{% endfor %}</select>
+      <p class="muted" style="font-size:12px;margin:0">Certains communiqués (rapports financiers, avis d'AG, présentations) n'ont pour texte que « Télécharger le fichier correspondant » : leur contenu est dans le PDF.</p></div>
   </div>
   <p class="help">La clé doit être utilisée depuis une adresse IP autorisée par Actusnews : communiquez-leur l'adresse IP publique du NAS.
     Les nouveaux communiqués sont confirmés à Actusnews (accusé de réception) seulement une fois traités ; rien n'est jamais supprimé de SharePoint par cette source.</p>

@@ -248,3 +248,39 @@ def test_real_actusnews_schema():
     assert cp.doc_type == "Communiqué (Informations privilégiées — Autres communiqués)"
     assert pdf.doc_type == "PDF" and pdf.size == 191326
     assert c.auth_headers(pdf.url) == {}  # www.actusnews.com: no key sent
+
+
+STUB = "<p>Télécharger le fichier correspondant.</p>"
+LONG = "<p>" + "Le chiffre d'affaires du semestre progresse fortement. " * 8 + "</p>"
+PDF = [{"format": "pdf", "name": "rapport.pdf", "size": 5000, "url": "https://www.actusnews.com/documents_communiques/r.pdf"}]
+
+
+def _items(mode, body, files=PDF):
+    c = ActusnewsClient(ActusnewsConfig(files_mode=mode), SecretBox.__new__(SecretBox), httpx.Client(), sleep=lambda s: None)
+    return c.items_from(1, [{"id": "communiques:1", "title": "Rapport financier semestriel", "description_html": body,
+                             "published_at": "2018-01-05T08:00:00+01:00", "files": files}])
+
+
+def test_auto_uses_pdf_when_description_is_a_stub():
+    (it,) = _items("auto", STUB)
+    assert it.key == "communiques:1" and it.inline_html is None
+    assert it.url == PDF[0]["url"] and it.size == 5000 and it.doc_type.startswith("Communiqué")
+    assert it.title == "Rapport financier semestriel"
+
+
+def test_auto_keeps_html_when_description_is_complete():
+    (it,) = _items("auto", LONG)
+    assert it.inline_html == LONG
+
+
+def test_auto_without_pdf_keeps_stub_and_other_modes():
+    (it,) = _items("auto", STUB, files=[])
+    assert it.inline_html == STUB
+    assert [i.doc_type for i in _items("always", LONG)] == ["Communiqué", "PDF"]
+    (it,) = _items("never", STUB)
+    assert it.inline_html == STUB
+
+
+def test_legacy_index_files_means_always():
+    c = ActusnewsClient(ActusnewsConfig(index_files=True), SecretBox.__new__(SecretBox), httpx.Client())
+    assert c.files_mode == "always"
