@@ -25,6 +25,10 @@ COPY src ./src
 RUN uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu \
       --index-strategy unsafe-best-match ".[docling]"
 
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+LABEL org.opencontainers.image.version=${APP_VERSION}
+
 VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s CMD curl -fsS http://localhost:8080/healthz || exit 1

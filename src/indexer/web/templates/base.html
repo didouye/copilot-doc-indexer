@@ -17,7 +17,8 @@
     <a href="/events" class="{{ 'active' if p.startswith('/events') }}">Journal</a>
     <a href="/sources" class="{{ 'active' if p.startswith('/sources') }}">Sources</a>
     <a href="/config" class="{{ 'active' if p.startswith('/config') }}">Configuration</a>
-    <div class="bottom"><a href="/logout">Se déconnecter</a></div>
+    <div class="bottom"><a href="/logout">Se déconnecter</a>
+      <div style="font-size:11px;opacity:.6;margin-top:10px">Version {{ app_version() }}</div></div>
   </nav>
   <main>{% block content %}{% endblock %}</main>
 </div>

@@ -429,7 +429,8 @@ class Orchestrator:
 
     def run(self, stop: threading.Event) -> None:
         self.workspace(self.settings()).purge()
-        self._event("info", "Service d'indexation démarré.")
+        from . import __version__
+        self._event("info", f"Service d'indexation démarré (version {__version__}).")
         while not stop.is_set():
             try:
                 worked = self.tick()

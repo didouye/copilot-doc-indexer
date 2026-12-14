@@ -86,6 +86,8 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["ts"] = _fmt_ts
     templates.env.filters["size"] = _fmt_size
+    import indexer as _pkg
+    templates.env.globals["app_version"] = lambda: _pkg.__version__
     templates.env.globals.update(MODES=MODES, STATUS_LABELS=STATUS_LABELS, ACTUSNEWS_FIELDS=DEFAULT_FIELDS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
@@ -111,7 +113,8 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
     # ------------------------------------------------------------- auth
     @app.get("/healthz")
     def healthz():
-        return {"status": "ok"}
+        import indexer
+        return {"status": "ok", "version": indexer.__version__}
 
     @app.get("/setup", response_class=HTMLResponse)
     def setup_form(request: Request):

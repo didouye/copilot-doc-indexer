@@ -30,7 +30,7 @@ def conn(app):
 
 
 def test_healthz_without_auth(client):
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json()["status"] == "ok"
 
 
 def test_redirects_to_setup_then_login(client):
@@ -219,3 +219,10 @@ def test_requeue_all_done_documents(logged, app):
     db.set_status(c, ids[2], "deleted")
     logged.post("/documents/requeue-all")
     assert [db.get_document(c, i)["status"] for i in ids] == ["pending", "pending", "deleted"]
+
+
+def test_version_is_visible(logged, monkeypatch):
+    import indexer
+    monkeypatch.setattr(indexer, "__version__", "2026.12.14-abc1234")
+    assert logged.get("/healthz").json()["version"] == "2026.12.14-abc1234"
+    assert "2026.12.14-abc1234" in logged.get("/").text
