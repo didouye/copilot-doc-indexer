@@ -39,6 +39,8 @@
     <div><label>Noms autorisés pour cette source <span class="hint">un par ligne · vide = liste globale de la configuration</span></label>
       <textarea name="allowed_names">{{ (c.allowed_names or [])|join('\n') }}</textarea></div>
   </div>
+  <label>Types de fichiers pour cette source <span class="hint">extensions séparées par des espaces ou des virgules · vide = liste globale ({{ settings.extensions|join(', ') }})</span></label>
+  <input type="text" name="extensions" value="{{ (c.extensions or [])|join(', ') }}" placeholder="ex. pdf (seulement les versions finales)">
 </div>
 {% elif kind == 'actusnews' %}
 {% set af = c.fields if c.fields else ACTUSNEWS_FIELDS %}

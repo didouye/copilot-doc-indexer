@@ -226,3 +226,49 @@ def test_version_is_visible(logged, monkeypatch):
     monkeypatch.setattr(indexer, "__version__", "2026.12.14-abc1234")
     assert logged.get("/healthz").json()["version"] == "2026.12.14-abc1234"
     assert "2026.12.14-abc1234" in logged.get("/").text
+
+
+def test_nas_source_extensions_from_form(logged, app, tmp_path):
+    root = tmp_path / "d"; root.mkdir()
+    (root / "a.pdf").write_bytes(b"x"); (root / "b.docx").write_bytes(b"x")
+    logged.post("/sources/new?kind=nas", data={
+        "name": "d", "enabled": "on", "mount_path": str(root), "policy": "all",
+        "extensions": "pdf, .PDF"}, follow_redirects=False)
+    src = db.list_sources(conn(app))[0]
+    assert src["config"]["extensions"] == ["pdf"]
+    page = logged.get(f"/sources/{src['id']}/preview").text
+    assert "a.pdf" in page and "b.docx" not in page
+    assert "pdf" in logged.get("/sources").text
+
+
+def test_nas_preview_runs_in_background(logged, app, tmp_path, monkeypatch):
+    import threading
+    from indexer.web import app as webapp
+    gate = threading.Event()
+    real = webapp.scan_nas
+
+    def slow(*a, **k):
+        gate.wait(10)
+        yield from real(*a, **k)
+    monkeypatch.setattr(webapp, "scan_nas", slow)
+    monkeypatch.setattr(webapp, "PREVIEW_SYNC_WAIT", 0.05)
+    root = tmp_path / "d"; root.mkdir(); (root / "a.pdf").write_bytes(b"x")
+    logged.post("/sources/new?kind=nas", data={"name": "d", "enabled": "on", "mount_path": str(root),
+                                                "policy": "all"}, follow_redirects=False)
+    sid = db.list_sources(conn(app))[0]["id"]
+    page = logged.get(f"/sources/{sid}/preview").text
+    assert "Parcours en cours" in page and "a.pdf" not in page
+    gate.set()
+    import time
+    for _ in range(100):
+        st = logged.get(f"/sources/{sid}/preview/status").text
+        if "a.pdf" in st:
+            break
+        time.sleep(0.05)
+    assert "a.pdf" in st
+    # cached: no new walk
+    monkeypatch.setattr(webapp, "scan_nas", lambda *a, **k: (_ for _ in ()).throw(AssertionError("rescan")))
+    assert "a.pdf" in logged.get(f"/sources/{sid}/preview").text
+    # explicit refresh rescans
+    monkeypatch.setattr(webapp, "scan_nas", real)
+    assert "a.pdf" in logged.get(f"/sources/{sid}/preview?refresh=1").text

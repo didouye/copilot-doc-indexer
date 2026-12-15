@@ -76,3 +76,13 @@ def test_is_allowed_depth():
     assert is_allowed(PurePosixPath("public/doc.pdf"), cfg, s)
     assert not is_allowed(PurePosixPath("doc.pdf"), cfg, s)
     assert not is_allowed(PurePosixPath("private/public/doc.pdf"), cfg, s)
+
+
+def test_source_extensions_override_global(tree):
+    s = Settings()
+    cfg = NasConfig(mount_path=str(tree), extensions=["PDF", ".pdf "])
+    got = keys(scan_nas(1, cfg, s))
+    assert "ClientA/Communiqués/a.pdf" in got
+    assert not any(k.endswith(".docx") for k in got)
+    # empty → global list
+    assert any(k.endswith(".docx") for k in keys(scan_nas(1, NasConfig(mount_path=str(tree)), s)))

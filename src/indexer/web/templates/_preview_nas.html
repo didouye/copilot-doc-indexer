@@ -1,0 +1,18 @@
+<div data-done="{{ 1 if job.finished else 0 }}">
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+{% if not job.finished %}
+<div class="alert info"><b>Parcours en cours…</b> {{ total }} fichier(s) retenu(s) · {{ total_bytes|size }} · {{ elapsed|round|int }} s
+  <div class="muted" style="font-size:12px">Vous pouvez quitter la page : le parcours continue et le résultat sera gardé tant que la configuration ne change pas.</div></div>
+{% else %}
+<div class="alert info"><b>{{ total }}</b> fichier(s) · {{ total_bytes|size }}
+  {% if total > items|length %} — affichage des {{ items|length }} premiers{% endif %}
+  <div class="muted" style="font-size:12px">Parcours effectué en {{ '%.1f'|format(elapsed) }} s, résultat mémorisé tant que la configuration ne change pas.
+    <a href="/sources/{{ src.id }}/preview?refresh=1">Recalculer</a> (si des fichiers ont été ajoutés ou supprimés sur le NAS).</div></div>
+{% endif %}
+<table>
+  <tr><th>Chemin</th><th>Client</th><th>Taille</th><th>Emplacement cité</th></tr>
+  {% for it in items %}
+  <tr><td class="path">{{ it.key }}</td><td>{{ it.client or '—' }}</td><td>{{ it.size|size }}</td><td class="path">{{ it.location }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ 'Aucun fichier trouvé pour l\'instant…' if not job.finished else 'Aucun document ne correspond aux règles.' }}</td></tr>{% endfor %}
+</table>
+</div>

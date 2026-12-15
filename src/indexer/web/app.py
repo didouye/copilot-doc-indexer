@@ -32,6 +32,22 @@ from ..sources.feed import DEFAULT_MAP, FeedConfig, fetch_entries
 from ..sources.nas import NasConfig, scan_nas
 from . import auth
 
+PREVIEW_SYNC_WAIT = 2.0  # seconds the preview page waits for a NAS walk before showing live progress
+
+
+class NasPreview:
+    """Background walk of a NAS source for the preview page (cached while the config is unchanged)."""
+
+    def __init__(self, key: str):
+        self.key = key
+        self.started = time.time()
+        self.finished: float | None = None
+        self.cancelled = False
+        self.total = 0
+        self.total_bytes = 0
+        self.items: list = []
+        self.error: str | None = None
+
 HERE = Path(__file__).parent
 WEAK_PASSWORDS = {"changez-moi", "changeme", "admin", "password", "motdepasse"}
 PUBLIC = {"/healthz", "/login", "/setup"}
@@ -360,7 +376,8 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
             cfg = NasConfig(mount_path=str(f.get("mount_path", "")).strip(),
                             display_prefix=str(f.get("display_prefix", "")).strip(),
                             policy=str(f.get("policy", "all")), depth=int(f.get("depth") or 2),
-                            allowed_names=allowed or None)
+                            allowed_names=allowed or None,
+                            extensions=[e for e in str(f.get("extensions", "")).replace(",", " ").split()])
             if not cfg.mount_path:
                 raise ValueError("Le dossier est obligatoire.")
             return name, enabled, cfg.model_dump()
@@ -444,24 +461,73 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
             orch.request_scan()
         return RedirectResponse("/sources", 303)
 
+    previews: dict[int, NasPreview] = {}
+    previews_lock = threading.Lock()
+
+    def nas_preview_job(sid: int, src: dict, refresh: bool) -> NasPreview:
+        s = load_settings(conn)
+        cfg = NasConfig(**src["config"])
+        key = hashlib.sha256(json.dumps([cfg.model_dump(), s.extensions, s.excludes, s.allowed_folder_names],
+                                        sort_keys=True, default=str).encode()).hexdigest()
+        with previews_lock:
+            job = previews.get(sid)
+            if job and job.key == key and not refresh:
+                return job
+            if job:
+                job.cancelled = True
+            job = previews[sid] = NasPreview(key)
+
+        def run():
+            try:
+                if not Path(cfg.mount_path).is_dir():
+                    job.error = f"Dossier introuvable dans le conteneur : {cfg.mount_path}"
+                    return
+                for it in scan_nas(sid, cfg, s):
+                    if job.cancelled:
+                        return
+                    job.total += 1
+                    job.total_bytes += it.size
+                    if len(job.items) < 200:
+                        job.items.append(it)
+            except Exception as e:  # noqa: BLE001
+                job.error = str(e)
+            finally:
+                job.finished = time.time()
+
+        threading.Thread(target=run, daemon=True, name=f"preview-{sid}").start()
+        return job
+
+    def nas_preview_ctx(src: dict, job: NasPreview) -> dict:
+        return dict(src=src, job=job, items=list(job.items), total=job.total, total_bytes=job.total_bytes,
+                    error=job.error, elapsed=(job.finished or time.time()) - job.started)
+
+    @app.get("/sources/{sid}/preview/status", response_class=HTMLResponse)
+    def source_preview_status(request: Request, sid: int):
+        src = db.get_source(conn, sid)
+        job = previews.get(sid)
+        if not src or src["kind"] != "nas" or not job:
+            return HTMLResponse("")
+        return render(request, "_preview_nas.html", **nas_preview_ctx(src, job))
+
     @app.get("/sources/{sid}/preview", response_class=HTMLResponse)
-    def source_preview(request: Request, sid: int):
+    def source_preview(request: Request, sid: int, refresh: int = 0):
         src = db.get_source(conn, sid)
         if not src:
             return RedirectResponse("/sources", 303)
-        s = load_settings(conn)
+        if src["kind"] == "nas":
+            try:
+                job = nas_preview_job(sid, src, bool(refresh))
+            except (ValidationError, ValueError) as e:
+                return render(request, "preview.html", src=src, items=[], total=0, total_bytes=0,
+                              error=str(e), sample=None, years=[])
+            deadline = time.time() + PREVIEW_SYNC_WAIT
+            while not job.finished and time.time() < deadline:
+                time.sleep(0.05)
+            return render(request, "preview.html", **nas_preview_ctx(src, job), sample=None, years=[])
         items, error, total, total_bytes = [], None, 0, 0
         sample, years = None, []
         try:
-            if src["kind"] == "nas":
-                for it in scan_nas(sid, NasConfig(**src["config"]), s):
-                    total += 1
-                    total_bytes += it.size
-                    if len(items) < 200:
-                        items.append(it)
-                if not Path(src["config"]["mount_path"]).is_dir():
-                    error = f"Dossier introuvable dans le conteneur : {src['config']['mount_path']}"
-            elif src["kind"] == "actusnews":
+            if src["kind"] == "actusnews":
                 cli = ActusnewsClient(ActusnewsConfig(**src["config"]), box, orch.http)
                 items, raw, years = cli.preview(sid)
                 sample = json.dumps(raw, ensure_ascii=False, indent=2)[:6000] if raw else None

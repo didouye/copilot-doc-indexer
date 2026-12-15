@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Iterator, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..models import SourceItem
 from ..settings import Settings
@@ -27,6 +27,17 @@ class NasConfig(BaseModel):
     policy: Literal["all", "whitelist"] = "all"
     depth: int = Field(2, ge=1, le=10)
     allowed_names: list[str] | None = None  # None → global list from Settings
+    extensions: list[str] = []  # empty → global list from Settings
+
+    @field_validator("extensions")
+    @classmethod
+    def _norm_ext(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for e in v:
+            e = e.strip().lstrip(".").lower()
+            if e and e not in out:
+                out.append(e)
+        return out
 
 
 def normalize_name(s: str) -> str:
@@ -57,7 +68,7 @@ def _allowed_names(cfg: NasConfig, settings: Settings) -> set[str]:
 
 def is_allowed(rel: PurePosixPath, cfg: NasConfig, settings: Settings) -> bool:
     ext = rel.suffix.lower().lstrip(".")
-    if ext not in settings.extensions:
+    if ext not in (cfg.extensions or settings.extensions):
         return False
     if _excluded(rel, settings.excludes):
         return False
