@@ -109,3 +109,34 @@ def test_site_path_is_normalized():
     assert site_path("https://t.sharepoint.com/teams/Y/Shared%20Documents/Forms/AllItems.aspx") == "t.sharepoint.com:/teams/Y"
     assert site_path("t.sharepoint.com/sites/Z/") == "t.sharepoint.com:/sites/Z"
     assert site_path("https://t.sharepoint.com/") == "t.sharepoint.com:/"
+
+
+def test_sharepoint_retries_transient_errors(graph, tmp_path):
+    f = tmp_path / "a.docx"; f.write_bytes(b"x")
+    real = graph.__call__
+    fails = {"n": 2}
+
+    def flaky(req):
+        if req.method == "PUT" and fails["n"]:
+            fails["n"] -= 1
+            return httpx.Response(503, headers={"Retry-After": "1"})
+        return real(req)
+    slept = []
+    sp = SharePointDestination("TEN", "CID", "S", "https://contoso.sharepoint.com/sites/Copilot", "Documents",
+                               "Copilot", client=httpx.Client(transport=httpx.MockTransport(flaky)),
+                               sleep=slept.append)
+    assert sp.put("a.docx", f) == "ITEM1"
+    assert slept == [1, 1]
+
+
+def test_sharepoint_persistent_503_is_transient_error(graph, tmp_path):
+    f = tmp_path / "a.docx"; f.write_bytes(b"x")
+
+    def down(req):
+        return httpx.Response(503) if req.method == "PUT" else graph(req)
+    sp = SharePointDestination("TEN", "CID", "S", "https://contoso.sharepoint.com/sites/Copilot", "Documents",
+                               "Copilot", client=httpx.Client(transport=httpx.MockTransport(down)),
+                               sleep=lambda s: None)
+    with pytest.raises(RuntimeError) as ei:
+        sp.put("a.docx", f)
+    assert ei.value.transient and "503" in str(ei.value)

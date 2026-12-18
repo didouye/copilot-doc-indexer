@@ -284,3 +284,16 @@ def test_auto_without_pdf_keeps_stub_and_other_modes():
 def test_legacy_index_files_means_always():
     c = ActusnewsClient(ActusnewsConfig(index_files=True), SecretBox.__new__(SecretBox), httpx.Client())
     assert c.files_mode == "always"
+
+
+def test_history_refused_does_not_block_realtime_sync(orch_env):
+    orch, api, sid, out = orch_env
+    api.fail_once["/v1/history/years"] = 403
+    orch.scan()
+    keys = {r["key"] for r in orch.conn.execute("SELECT key FROM documents")}
+    assert keys and "3" not in keys  # real-time publications imported, history skipped
+    errs = [e["message"] for e in db.list_events(orch.conn, "error")]
+    assert len(errs) == 1 and "historique" in errs[0].lower()
+    orch.scan()  # not retried every hour
+    assert sum(c.url.path == "/v1/history/years" for c in api.calls) == 1
+    assert len(db.list_events(orch.conn, "error")) == 1

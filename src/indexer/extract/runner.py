@@ -13,6 +13,9 @@ from ..settings import Settings
 from .engines import choose_engine, docling_available
 
 _EXPLANATIONS = [
+    (("pseof", "unexpected eof"),
+     "PDF incomplet ou endommagé : le fichier s'arrête avant sa fin (copie interrompue, transfert incomplet). "
+     "Ouvrez-le depuis le NAS : s'il est aussi illisible, remplacez-le par une copie saine."),
     (("password", "encrypt"), "Document protégé par mot de passe : impossible d'en extraire le texte."),
     (("data format error", "file not in pdf format", "eof marker", "no /root", "invalid pdf", "pdfsyntaxerror",
       "badzipfile", "file is not a zip", "corrupt"),

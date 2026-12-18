@@ -40,8 +40,15 @@ DEST_KV = "published_destination"
 DEST_FP_FIELDS = DEST_FIELDS - {"sp_client_secret_enc"}
 
 
+DEST_RETRY_MINUTES = 15
+
+
 class DestinationError(RuntimeError):
-    """The destination refused a write: pause instead of failing every document."""
+    """The destination refused a write: pause (or wait, if temporary) instead of failing every document."""
+
+    def __init__(self, msg: str, transient: bool = False):
+        super().__init__(msg)
+        self.transient = transient
 
 
 def in_night_window(now: datetime, start: str, end: str) -> bool:
@@ -178,13 +185,24 @@ class Orchestrator:
                     self._event("info", f"Source « {src['name']} » : accusé de réception obsolète, ignoré.")
                 set_kv(self.conn, ack_kv, "")
             year = cli.cfg.history_from_year
-            if year and get_kv(self.conn, hist_kv) != str(year):
-                hist = cli.fetch_history(sid)
-                for it in hist:
-                    changed += db.upsert_document(self.conn, it)[1]
-                set_kv(self.conn, hist_kv, str(year))
-                self._event("info", f"Source « {src['name']} » : historique importé depuis {year} "
-                                    f"({len(hist)} élément(s)).")
+            if year and get_kv(self.conn, hist_kv) not in (str(year), f"refused:{year}"):
+                try:
+                    hist = cli.fetch_history(sid)
+                except Exception as e:  # noqa: BLE001
+                    if getattr(e, "status", None) not in (401, 403):
+                        raise
+                    # history not allowed for this key: say it once, keep the real-time sync running
+                    set_kv(self.conn, hist_kv, f"refused:{year}")
+                    self._event("error", f"Source « {src['name']} » : import de l'historique refusé ({e}). "
+                                         "La synchronisation des nouveaux communiqués continue. Si ce compte n'a pas "
+                                         "le droit « historique », videz le champ « Importer l'historique depuis "
+                                         "l'année » de la source.")
+                else:
+                    for it in hist:
+                        changed += db.upsert_document(self.conn, it)[1]
+                    set_kv(self.conn, hist_kv, str(year))
+                    self._event("info", f"Source « {src['name']} » : historique importé depuis {year} "
+                                        f"({len(hist)} élément(s)).")
             items, ack = cli.fetch_new(sid)
             for it in items:
                 changed += db.upsert_document(self.conn, it)[1]
@@ -310,7 +328,7 @@ class Orchestrator:
                         self.destination(s).delete(doc["out_relpath"])
                     remote_id = self.destination(s).put(relpath, out)
                 except Exception as e:  # noqa: BLE001
-                    raise DestinationError(str(e)) from e
+                    raise DestinationError(str(e), bool(getattr(e, "transient", False))) from e
                 db.set_status(self.conn, doc["id"], "done", error=None, engine=res.engine + (
                     " (repli)" if res.fallback else ""), chars=len(text), out_relpath=relpath,
                               remote_id=remote_id, duration_s=round(time.time() - t0, 1))
@@ -392,6 +410,8 @@ class Orchestrator:
                 local = now or datetime.now(ZoneInfo(s.timezone))
                 if not in_night_window(local, s.night_start, s.night_end):
                     return False
+            if time.time() < self.state.get("dest_retry_at", 0):
+                return False
             self.sync_destination(s)
             if (self._scan_requested or self.state["last_scan"] is None
                     or time.time() - self.state["last_scan"] > s.rescan_minutes * 60):
@@ -412,6 +432,14 @@ class Orchestrator:
             try:
                 status = self.process_one(doc)
             except DestinationError as e:
+                if e.transient:
+                    retry = time.time() + DEST_RETRY_MINUTES * 60
+                    self.state["dest_retry_at"] = retry
+                    msg = (f"SharePoint temporairement indisponible : {e} — nouvel essai automatique à "
+                           f"{datetime.fromtimestamp(retry, ZoneInfo(s.timezone)):%H:%M}, sans perte de documents.")
+                    self._event("info", msg, doc["id"])
+                    self.state["last_error"] = msg
+                    return False
                 save_settings(self.conn, self.settings().model_copy(update={"mode": "stop"}))
                 if self.state["batch"] is not None:
                     self._finish_batch(self.settings())

@@ -221,3 +221,33 @@ def test_destination_failure_pauses_instead_of_erroring_everything(tmp_path):
     assert load_settings(conn).mode == "stop"
     assert db.status_counts(conn)["pending"] == 3 and db.status_counts(conn)["error"] == 0
     assert any("pause" in e["message"] and "401" in e["message"] for e in db.list_events(conn, "error"))
+
+
+class DownDest(BrokenDest):
+    def put(self, relpath, file):
+        e = RuntimeError("Échec envoi (HTTP 503) :")
+        e.transient = True
+        raise e
+
+
+def test_transient_destination_failure_retries_later_without_stopping(tmp_path):
+    nas = tmp_path / "nas" / "docs"
+    box = SecretBox(tmp_path / "data" / "secret.key")
+    dest = {"d": DownDest()}
+    orch = Orchestrator(tmp_path / "data", box, destination_factory=lambda s: dest["d"], extractor=fake_extractor)
+    conn = orch.conn
+    save_settings(conn, Settings(mode="continuous"))
+    db.save_source(conn, "nas", "docs", True, {"mount_path": str(nas), "policy": "all"})
+    for n in "ab":
+        put(nas, f"{n}.pdf")
+    run_until_idle(orch)
+    assert load_settings(conn).mode == "continuous"
+    assert db.status_counts(conn)["pending"] == 2 and db.status_counts(conn).get("error", 0) == 0
+    assert any("temporairement" in e["message"] for e in db.list_events(conn))
+    assert orch.tick() is False  # waiting before the next attempt
+    from indexer.dest.local import LocalDestination
+    dest["d"] = LocalDestination(tmp_path / "out")
+    orch._dest = None
+    orch.state["dest_retry_at"] = 0  # retry delay elapsed
+    run_until_idle(orch)
+    assert db.status_counts(conn)["done"] == 2

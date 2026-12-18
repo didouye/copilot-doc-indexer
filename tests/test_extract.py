@@ -127,3 +127,10 @@ def test_multiline_worker_error_is_fully_explained(tmp_path):
     assert r.markdown is None
     assert "corrompu" in r.error
     assert "No /Root object" in r.error
+
+
+def test_truncated_pdf_is_explained():
+    from indexer.extract.runner import explain
+    msg = explain("FileConversionException: File conversion failed after 1 attempts: "
+                  "PdfConverter threw PSEOF with message: Unexpected EOF")
+    assert msg.startswith("PDF incomplet")
