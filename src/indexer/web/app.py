@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -31,6 +32,8 @@ from ..sources.actusnews import DEFAULT_FIELDS, ActusnewsClient, ActusnewsConfig
 from ..sources.feed import DEFAULT_MAP, FeedConfig, fetch_entries
 from ..sources.nas import NasConfig, scan_nas
 from . import auth
+
+log = logging.getLogger("indexer.web")
 
 PREVIEW_SYNC_WAIT = 2.0  # seconds the preview page waits for a NAS walk before showing live progress
 
@@ -106,6 +109,27 @@ def create_app(data_dir: Path | None = None, start_worker: bool = True) -> FastA
     templates.env.globals["app_version"] = lambda: _pkg.__version__
     templates.env.globals.update(MODES=MODES, STATUS_LABELS=STATUS_LABELS, ACTUSNEWS_FIELDS=DEFAULT_FIELDS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception):
+        """Show and log the cause instead of a bare "Internal Server Error"."""
+        import traceback
+        detail = f"{type(exc).__name__}: {exc}"
+        tb = "".join(traceback.format_exception(exc))[-3000:]
+        log.error("Erreur serveur sur %s : %s\n%s", request.url.path, detail, tb)
+        try:
+            db.log_event(conn, "error", f"Erreur serveur sur {request.url.path} : {detail}")
+        except Exception:  # noqa: BLE001 — the database itself may be the problem
+            pass
+        from html import escape
+        return HTMLResponse(
+            f"<!doctype html><meta charset=utf-8><title>Erreur serveur</title>"
+            f"<body style='font-family:system-ui;max-width:900px;margin:40px auto'>"
+            f"<h1>Erreur serveur</h1><p>L'action <code>{escape(request.url.path)}</code> a échoué :</p>"
+            f"<pre style='white-space:pre-wrap;background:#f4f4f4;padding:12px'>{escape(detail)}</pre>"
+            f"<p>Cette erreur est enregistrée dans le journal. Copiez ce message pour le support.</p>"
+            f"<details><summary>Détail technique</summary><pre style='font-size:12px'>{escape(tb)}</pre></details>"
+            f"<p><a href='/'>← Tableau de bord</a></p></body>", status_code=500)
 
     @app.middleware("http")
     async def require_login(request: Request, call_next):

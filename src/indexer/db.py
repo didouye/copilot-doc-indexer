@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -37,13 +38,64 @@ CREATE TABLE IF NOT EXISTS batches (
 STATUSES = ("pending", "done", "error", "skipped", "empty", "deleted")
 
 
-def connect(path: Path) -> sqlite3.Connection:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, check_same_thread=False, timeout=30)
+def _open(path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, timeout=60)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(SCHEMA)
+    conn.execute("PRAGMA busy_timeout=60000")
+    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
+
+
+class ThreadConnection:
+    """One SQLite connection per thread behind a single object.
+
+    The web server (several worker threads) and the indexing thread used to share one connection:
+    concurrent use corrupted its transaction state ("bad parameter or other API misuse") and every
+    later request failed until restart. Each thread now gets its own connection (WAL allows
+    concurrent readers with one writer)."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._local = threading.local()
+
+    def _conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = self._local.conn = _open(self.path)
+        return c
+
+    def __getattr__(self, name):
+        return getattr(self._conn(), name)
+
+    def execute(self, *a, **k):
+        return self._conn().execute(*a, **k)
+
+    def executemany(self, *a, **k):
+        return self._conn().executemany(*a, **k)
+
+    def executescript(self, *a, **k):
+        return self._conn().executescript(*a, **k)
+
+    def commit(self):
+        return self._conn().commit()
+
+    def rollback(self):
+        return self._conn().rollback()
+
+    def close(self):
+        c = getattr(self._local, "conn", None)
+        if c is not None:
+            c.close()
+            self._local.conn = None
+
+
+def connect(path: Path) -> ThreadConnection:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    first = _open(path)
+    first.execute("PRAGMA journal_mode=WAL")
+    first.executescript(SCHEMA)
+    first.close()
+    return ThreadConnection(path)
 
 
 def log_event(conn: sqlite3.Connection, level: str, message: str, document_id: int | None = None) -> None:

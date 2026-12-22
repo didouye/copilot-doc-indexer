@@ -68,11 +68,13 @@ def extract(path: Path, settings: Settings, workdir: Path, free_ram_gb: float | 
     md, err = _run_worker(engine, path, out, settings)
     if err is None:
         return ExtractResult(markdown=md, engine=engine)
-    if engine == "docling":
-        md2, err2 = _run_worker("markitdown", path, out, settings)
+    errors = [f"{'Docling' if engine == 'docling' else 'MarkItDown'} : {err}"]
+    fallbacks = (["markitdown"] if engine == "docling" else []) + (["pdfium"] if ext == "pdf" else [])
+    for fb in fallbacks:
+        md2, err2 = _run_worker(fb, path, out, settings)
         if err2 is None:
-            return ExtractResult(markdown=md2, engine="markitdown", fallback=True,
-                                 error=None)
-        return ExtractResult(markdown=None, engine="markitdown", fallback=True,
-                             error=f"Docling : {err} / MarkItDown : {err2}")
-    return ExtractResult(markdown=None, engine=engine, error=err)
+            return ExtractResult(markdown=md2, engine=fb, fallback=True, error=None)
+        errors.append(f"{'PDFium' if fb == 'pdfium' else 'MarkItDown'} : {err2}")
+    if len(errors) == 1:
+        return ExtractResult(markdown=None, engine=engine, error=err)
+    return ExtractResult(markdown=None, engine=fallbacks[-1], fallback=True, error=" / ".join(errors))

@@ -7,7 +7,7 @@ from typing import Literal
 
 from ..settings import Settings
 
-Engine = Literal["markitdown", "docling"]
+Engine = Literal["markitdown", "docling", "pdfium"]
 
 
 def choose_engine(ext: str, settings: Settings, free_ram_gb: float) -> Engine:
@@ -28,8 +28,24 @@ def docling_available() -> bool:
 def convert(engine: Engine, path: Path, threads: int = 4) -> str:
     if engine == "docling":
         return _docling(path, threads)
+    if engine == "pdfium":
+        return _pdfium(path)
     from markitdown import MarkItDown
     return MarkItDown(enable_plugins=False).convert(str(path)).text_content or ""
+
+
+def _pdfium(path: Path) -> str:
+    """Plain text with PDFium: more tolerant than pdfminer with damaged or unusual PDFs (no tables)."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        pages = []
+        for i in range(len(pdf)):
+            page = pdf[i]
+            pages.append(page.get_textpage().get_text_range().replace("\r\n", "\n").strip())
+        return "\n\n".join(p for p in pages if p)
+    finally:
+        pdf.close()
 
 
 def _docling(path: Path, threads: int) -> str:

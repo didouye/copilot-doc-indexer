@@ -134,3 +134,28 @@ def test_truncated_pdf_is_explained():
     msg = explain("FileConversionException: File conversion failed after 1 attempts: "
                   "PdfConverter threw PSEOF with message: Unexpected EOF")
     assert msg.startswith("PDF incomplet")
+
+
+def test_pdf_falls_back_to_pdfium_when_markitdown_fails(tmp_path, monkeypatch):
+    from indexer.extract import runner
+    calls = []
+
+    def fake_worker(engine, path, out, settings):
+        calls.append(engine)
+        if engine == "markitdown":
+            return None, "AttributeError: 'NoneType' object has no attribute 'decode'"
+        return "Texte récupéré", None
+    monkeypatch.setattr(runner, "_run_worker", fake_worker)
+    from indexer.settings import Settings
+    p = tmp_path / "a.pdf"; p.write_bytes(b"%PDF")
+    res = runner.extract(p, Settings(), tmp_path, free_ram_gb=8)
+    assert calls == ["markitdown", "pdfium"] and res.markdown == "Texte récupéré" and res.fallback
+
+
+def test_pdfium_engine_extracts_text(tmp_path):
+    import pypdfium2 as pdfium
+    from indexer.extract.engines import convert
+    pdf = pdfium.PdfDocument.new()
+    pdf.new_page(200, 200)
+    pdf.save(tmp_path / "blank.pdf")
+    assert convert("pdfium", tmp_path / "blank.pdf") == ""

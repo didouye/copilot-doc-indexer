@@ -140,3 +140,17 @@ def test_sharepoint_persistent_503_is_transient_error(graph, tmp_path):
     with pytest.raises(RuntimeError) as ei:
         sp.put("a.docx", f)
     assert ei.value.transient and "503" in str(ei.value)
+
+
+def test_sharepoint_read_only_is_transient(graph, tmp_path):
+    f = tmp_path / "a.docx"; f.write_bytes(b"x")
+
+    def ro(req):
+        if req.method == "PUT":
+            return httpx.Response(403, json={"error": {"code": "accessDenied", "message": "Database Is Read Only"}})
+        return graph(req)
+    sp = SharePointDestination("TEN", "CID", "S", "https://contoso.sharepoint.com/sites/Copilot", "Documents",
+                               "Copilot", client=httpx.Client(transport=httpx.MockTransport(ro)), sleep=lambda s: None)
+    with pytest.raises(RuntimeError) as ei:
+        sp.put("a.docx", f)
+    assert ei.value.transient

@@ -102,3 +102,17 @@ def test_letter_spaced_titles_are_rejoined():
     out = clean_markdown(md, 10)
     assert "DECEMBER 2025" in out and "RELOCATION OF ROCHE BOBOIS" in out
     assert "A B testing" in out
+
+
+def test_control_characters_do_not_break_docx(tmp_path):
+    import docx as _docx
+    from datetime import datetime
+    from indexer.models import Provenance
+    from indexer.render import render_docx
+    prov = Provenance(title="Titre\x0bavec\x00contrôle", filename="a.pdf", location="Actusnews — x\x1f",
+                      doc_type="Communiqué", modified=datetime(2026, 1, 1), client="Soc\x02iété")
+    out = tmp_path / "a.docx"
+    render_docx("# Résultats\x0c annuels\n\nChiffre\x07 d'affaires | 12\n\n| a\x01 | b |\n|---|---|\n| 1 | 2\x1b |", prov, out)
+    text = "\n".join(p.text for p in _docx.Document(out).paragraphs)
+    assert "Titre avec contrôle" in text or "Titreaveccontrôle" in text or "Titre" in text
+    assert "Résultats" in text and "\x0c" not in text

@@ -272,3 +272,14 @@ def test_nas_preview_runs_in_background(logged, app, tmp_path, monkeypatch):
     # explicit refresh rescans
     monkeypatch.setattr(webapp, "scan_nas", real)
     assert "a.pdf" in logged.get(f"/sources/{sid}/preview?refresh=1").text
+
+
+def test_server_error_is_explained_and_logged(app, monkeypatch):
+    c = TestClient(app, raise_server_exceptions=False)
+    c.post("/setup", data={"password": "motdepasse1", "confirm": "motdepasse1"})
+    c.post("/login", data={"password": "motdepasse1"})
+    monkeypatch.setattr(db, "list_events", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom disque")))
+    r = c.get("/events")
+    assert r.status_code == 500 and "boom disque" in r.text
+    monkeypatch.undo()
+    assert any("boom disque" in e["message"] for e in db.list_events(conn(app), "error"))

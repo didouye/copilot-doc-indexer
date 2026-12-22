@@ -1,6 +1,7 @@
 """Render cleaned Markdown into a DOCX that Copilot indexes, with a provenance header."""
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -8,6 +9,13 @@ import docx
 from docx.shared import Pt
 
 from .models import Provenance
+
+# characters Word (XML 1.0) refuses: control chars except tab/newline/CR, surrogates, U+FFFE/U+FFFF
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def xml_safe(s: str | None) -> str | None:
+    return _XML_BAD.sub(" ", s) if s else s
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
@@ -61,6 +69,10 @@ def _add_table(document, rows: list[list[str]]) -> None:
 
 
 def render_docx(markdown: str, prov: Provenance, out: Path) -> None:
+    markdown = xml_safe(markdown) or ""
+    prov = dataclasses.replace(prov, title=xml_safe(prov.title), filename=xml_safe(prov.filename),
+                               location=xml_safe(prov.location), doc_type=xml_safe(prov.doc_type),
+                               client=xml_safe(prov.client))
     d = docx.Document()
     d.styles["Normal"].font.size = Pt(10)
     d.add_heading(prov.title, level=0)

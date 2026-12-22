@@ -17,8 +17,11 @@ class GraphError(RuntimeError):
     def __init__(self, msg: str, status: int | None = None):
         super().__init__(msg)
         self.status = status
-        # throttling / temporary unavailability / network: worth retrying later, not a config problem
-        self.transient = status is None or status in TRANSIENT
+        # throttling / temporary unavailability / network / site in maintenance (read-only):
+        # worth retrying later, not a configuration problem
+        low = msg.lower()
+        self.transient = (status is None or status in TRANSIENT or status == 423
+                          or "read only" in low or "read-only" in low or "readonly" in low)
 
 
 def site_path(site_url: str) -> str:
